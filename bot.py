@@ -1,6 +1,11 @@
 """
 Crypto Scanner Bot for KCEX futures traders (signals only, no auto-trading).
 
+v5: same two v4 setups, but only when the 1h trend is strong (ADX >= 25), BTC's
+1h/4h trend is not against the trade and 15m ATR >= 0.5% (strategy5.py). Exit:
+2xATR stop, TP1 1R (half off, stop to entry), runner trails 2xATR with TP2 at 4R.
+Every signal is sent as a chart image (chart.py) with a Persian TA caption.
+
 v4: entries come from strategy4.py (price action: liquidity sweep + reclaim with
 15m/1h market structure, and Bollinger squeeze breakouts), exits 2xATR stop,
 TP1 1R, TP2 2R. Every signal is also taken on a paper-trading account
@@ -46,6 +51,8 @@ import requests
 
 import strategy as S
 import strategy4 as V
+import strategy5 as V5
+import chart
 import macro
 import paper
 import pa as P
@@ -160,7 +167,14 @@ def stats(since_ts=0):
 
 
 # ---------------- strategy ----------------
-def analyze(symbol, funding):
+def btc_trend():
+    """BTC 1h/4h bias for the v5 filter (0 if data is missing)."""
+    h1 = klines("BTC_USDT", "Min60", S.EMA_TREND + 5)
+    h4 = klines("BTC_USDT", "Hour4", 55)
+    return V5.btc_bias(h1, h4) if h1 and h4 else 0
+
+
+def analyze(symbol, funding, btc=0):
     m15 = klines(symbol, "Min15", S.EMA_TREND + 10)
     h1 = klines(symbol, "Min60", S.EMA_TREND + 5)
     h4 = klines(symbol, "Hour4", 55)
@@ -168,12 +182,12 @@ def analyze(symbol, funding):
         return None
     E = S.prep_entry(m15)
     i = len(m15["close"]) - 1
-    sig = V.setup_at(m15, h1, h4)
+    sig = V5.setup_at(m15, h1, h4, btc)
     if sig:
         lev = max(1, min(MAX_LEV, int(10 / sig["stop_pct"]))) if sig["stop_pct"] > 0 else 1
         candle_close = m15["time"][i] + 900
         return dict(sig, type="SIGNAL", symbol=symbol, lev=lev, funding=funding * 100,
-                    ts=candle_close, id=f"{symbol}-{candle_close}")
+                    ts=candle_close, id=f"{symbol}-{candle_close}", _m15=m15)
     c, v = E["c"], E["v"]
     change = (c[i] - c[i - 1]) / c[i - 1] * 100
     vol_x = v[i] / (E["vavg"][i] or 1e-12)
@@ -194,9 +208,12 @@ def follow_up():
         if not idx:
             continue
         a = idx[0]
-        out, r, bars = S.resolve(s, k["high"][a:], k["low"][a:], k["close"][a:],
-                                 max_bars=MAX_HOLD_BARS)
+        out, r, bars, stop_now = V5.resolve(s, k["high"][a:], k["low"][a:], k["close"][a:],
+                                            max_bars=MAX_HOLD_BARS)
         if out == "OPEN":
+            continue
+        if out == "OPEN_TP1":
+            trail_note(s, stop_now)
             continue
         rec = {"id": s["id"], "symbol": s["symbol"], "side": s["side"], "result": out,
                "R": round(r, 2), "bars": bars, "signal_ts": s["ts"], "closed_at": int(time.time())}
@@ -207,6 +224,23 @@ def follow_up():
         with lock:
             open_signals[:] = [x for x in open_signals if x["id"] != s["id"]]
         time.sleep(0.15)
+
+
+def trail_note(s, stop_now):
+    """After TP1: tell the user once to move the stop to entry, then each time the
+    trailing stop has moved another 0.5R in profit."""
+    pair = s["symbol"].replace("_", "/")
+    risk = abs(s["price"] - s["sl"]) or 1e-12
+    locked = abs(stop_now - s["price"]) / risk
+    if not s.get("tp1_noted"):
+        s["tp1_noted"], s["trail_R"] = True, locked
+        send(f"✅ تارگت ۱ <b>{pair}</b> خورد: نصف پوزیشن را ببند و حد ضرر بقیه را به نقطه ورود "
+             f"({fmt(s['price'])}) ببر. از این به بعد حد ضرر متحرک ({fa(format(V5.TRAIL_ATR, 'g'))} برابر ATR) "
+             f"است و هر وقت جابه‌جا شود خبر می‌دهم. تارگت ۲: {fmt(s['tp2'])}")
+    elif locked - s.get("trail_R", 0) >= 0.5:
+        s["trail_R"] = locked
+        send(f"🔒 <b>{pair}</b>: حد ضرر متحرک را به {fmt(stop_now)} ببر "
+             f"({fa(format(0.5 * V5.TP1_R + 0.5 * locked, '.2f'))}R سود قفل شد).")
 
 
 # ---------------- telegram ----------------
@@ -236,6 +270,69 @@ def send(text):
         log.error("telegram send failed: %s", e)
 
 
+def send_photo(png, caption, fallback_text):
+    """sendPhoto with an HTML caption (<= 1024 chars); falls back to a text message."""
+    if not TOKEN or not CHAT_ID:
+        log.warning("TELEGRAM NOT CONFIGURED - photo NOT delivered:\n%s", caption)
+        return
+    try:
+        r = session.post(f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
+                         data={"chat_id": CHAT_ID, "caption": caption, "parse_mode": "HTML"},
+                         files={"photo": ("signal.png", png, "image/png")}, timeout=30)
+        if r.ok:
+            return
+        log.error("telegram sendPhoto failed: %s %s", r.status_code, r.text[:200])
+    except Exception as e:
+        log.error("telegram sendPhoto failed: %s", e)
+    send(fallback_text)
+
+
+def rsi_fa(r, side):
+    if side == "SHORT":
+        if r < 30:
+            return "اشباع فروش؛ احتمال برگشت کوتاه، با احتیاط"
+        if r <= 50:
+            return "زیر ۵۰، مومنتوم نزولی"
+        return "بالای ۵۰؛ فروش در اوج پولبک"
+    if r > 70:
+        return "اشباع خرید؛ احتمال اصلاح کوتاه، با احتیاط"
+    if r >= 50:
+        return "بالای ۵۰، مومنتوم صعودی"
+    return "زیر ۵۰؛ خرید در کف پولبک"
+
+
+def caption_v5(s):
+    """Persian caption with the TA reasons for the chart photo (fits Telegram's 1024 limit)."""
+    pair = s["symbol"].replace("_", "/")
+    long_ = s["side"] == "LONG"
+    icon = "🟢" if long_ else "🔴"
+    side_fa = "لانگ (خرید)" if long_ else "شورت (فروش)"
+    trend = "صعودی" if long_ else "نزولی"
+    adx = s.get("adx1h", 0)
+    adx_fa = "خیلی قوی" if adx >= 40 else ("قوی" if adx >= 30 else "متوسط رو به قوی")
+    btc_fa = {1: "هم‌جهت", 0: "خنثی", -1: "مخالف"}[s.get("btc", 0) * (1 if long_ else -1)]
+    ema_ok = (s["price"] > s.get("ema20", 0) > s.get("ema50", 0)) if long_ else (s["price"] < s.get("ema20", 1e18) < s.get("ema50", 1e18))
+    pats = "، ".join(P.LABELS[p] for p in s.get("pats", []) if p in P.LABELS) or "-"
+    mood = macro.mood_line()
+    return (
+        f"{icon} <b>{side_fa} {pair}</b> | KCEX فیوچرز، ۱۵ دقیقه\n"
+        f"📌 {V5.NAMES.get(s.get('setup'), '')}\n\n"
+        f"🧭 <b>تحلیل تکنیکال</b>\n"
+        f"• روند: ۱ و ۴ ساعته {trend}، ADX ساعتی {fa(format(adx, '.0f'))} ({adx_fa})، بیت‌کوین {btc_fa}"
+        + ("، EMA20/50 هم‌جهت" if ema_ok else "") + "\n"
+        f"• ساختار: {'HH/HL' if long_ else 'LH/LL'} در ۱۵ دقیقه و ۱ ساعته | کندل: {pats}\n"
+        f"• RSI: {fa(format(s['rsi'], '.0f'))} ({rsi_fa(s['rsi'], s['side'])})\n"
+        f"• حجم: {fa(format(s['vol_x'], '.1f'))} برابر میانگین ۲۰ کندل | ATR {fa(format(s['atr_pct'], '.2f'))}%\n\n"
+        f"ورود: {fmt(s['price'])}\n"
+        f"حد ضرر: {fmt(s['sl'])} ({fa(format(s['stop_pct'], '.2f'))}%)\n"
+        f"تارگت ۱: {fmt(s['tp1'])} (۱R، نصف را ببند، حد ضرر به ورود)\n"
+        f"تارگت ۲: {fmt(s['tp2'])} (۴R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n"
+        f"اهرم حداکثر {fa(s['lev'])}x ایزوله | ریسک {fa(RISK_PCT)}% حساب | فاندینگ {fa(format(s['funding'], '+.3f'))}%\n"
+        + (f"{mood}\n" if mood else "") +
+        "این توصیه مالی نیست."
+    )
+
+
 def message(s):
     pair = s["symbol"].replace("_", "/")
     if s["type"] == "ALERT":
@@ -258,7 +355,7 @@ def message(s):
             f"حد ضرر: {fmt(s['sl'])} ({fa(format(s['stop_pct'], '.2f'))}%، "
             f"{fa(format(V.SL_ATR, 'g'))} برابر ATR)\n"
             f"تارگت ۱: {fmt(s['tp1'])} ({fa(format(V.TP1_R, 'g'))}R، نصف پوزیشن را ببند و حد ضرر را به نقطه ورود ببر)\n"
-            f"تارگت ۲: {fmt(s['tp2'])} ({fa(format(V.TP2_R, 'g'))}R)\n\n"
+            f"تارگت ۲: {fmt(s['tp2'])} ({fa(format(V5.TP2_R, 'g'))}R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n\n"
             f"اهرم: حداکثر {fa(s['lev'])}x، مارجین Isolated\n"
             f"ریسک: {fa(RISK_PCT)}% حساب در هر معامله\n"
             f"فاندینگ {fa(format(s['funding'], '+.4f'))}%\n"
@@ -268,7 +365,7 @@ def message(s):
 
 def result_message(s, rec):
     pair = s["symbol"].replace("_", "/")
-    label = {"SL": "❌ حد ضرر خورد", "TP1": "✅ تارگت ۱ خورد (بقیه سر به سر بسته شد)",
+    label = {"SL": "❌ حد ضرر خورد", "TP1": "✅ تارگت ۱ خورد (بقیه با حد ضرر متحرک / سر به سر بسته شد)",
              "TP2": "✅✅ تارگت ۲ خورد", "TIME": "⏱ بعد از ۲۴ ساعت بسته شد"}[rec["result"]]
     hours = rec["bars"] * 15 / 60
     return (f"{label}\n<b>{pair}</b> {'لانگ' if s['side'] == 'LONG' else 'شورت'} از {fmt(s['price'])}\n"
@@ -288,11 +385,12 @@ def scan_once():
     syms = liquid_symbols()
     log.info("scanning %d symbols", len(syms))
     found = 0
+    btc = btc_trend()
     for sym, funding in syms:
         if time.time() - last_signal.get(sym, 0) < COOLDOWN:
             continue
         try:
-            s = analyze(sym, funding)
+            s = analyze(sym, funding, btc)
         except Exception as e:
             log.warning("%s analyze error: %s", sym, e)
             continue
@@ -306,16 +404,34 @@ def scan_once():
                                          "reason": why, "score": macro.state["score"]})
                     last_signal[sym] = time.time()
                     continue
-                journal("SIGNAL", {k: s[k] for k in ("id", "symbol", "side", "price", "sl", "tp1",
-                                                     "tp2", "stop_pct", "rsi", "vol_x", "ts", "setup")})
+                journal("SIGNAL", {k: s.get(k) for k in ("id", "symbol", "side", "price", "sl", "tp1",
+                                                         "tp2", "stop_pct", "rsi", "vol_x", "ts", "setup",
+                                                         "atr", "ver", "adx1h", "btc")})
                 s["risk_usd"] = paper.open_trade(s)
                 with lock:
                     open_signals.append(s)
-            send(message(s))
+            if s["type"] == "SIGNAL":
+                send_signal(s)
+            else:
+                send(message(s))
             last_signal[sym] = time.time()
             found += 1
         time.sleep(0.15)
     log.info("scan done, %d signals, %d open", found, len(open_signals))
+
+
+def send_signal(s):
+    """Chart photo + Persian TA caption; plain text if the chart fails."""
+    m15 = s.pop("_m15", None)
+    try:
+        png = chart.render(m15, s, V5.EN_NAMES.get(s.get("setup"), "")) if m15 else None
+    except Exception as e:
+        log.warning("chart failed for %s: %s", s["symbol"], e)
+        png = None
+    if png:
+        send_photo(png, caption_v5(s), message(s))
+    else:
+        send(message(s))
 
 
 def scanner_loop():
@@ -325,8 +441,9 @@ def scanner_loop():
     known = {o["id"] for o in open_signals}
     restored = [o for o in paper.load() if o["id"] not in known]
     open_signals.extend(restored)
-    send("✅ اسکنر کریپتو نسخه ۴ شروع به کار کرد: پرایس اکشن (شکار نقدینگی و ساختار بازار) + شکست بولینگر، "
-         "روند ۱ و ۴ ساعته، فیلتر بنیادی و کلان، طلا و نقره، و حساب آزمایشی (Paper) ۱۰۰۰ دلاری.\n" + paper.summary_fa(fa))
+    send("✅ اسکنر کریپتو نسخه ۵ شروع به کار کرد: ستاپ‌های پرایس اکشن نسخه ۴ فقط وقتی روند ساعتی قوی است "
+         "(ADX ≥ ۲۵)، بیت‌کوین مخالف نیست و نوسان کافی است؛ خروج با تارگت ۱ و حد ضرر متحرک؛ "
+         "هر سیگنال با تصویر چارت و تحلیل تکنیکال.\n" + paper.summary_fa(fa))
     last_day = datetime.now(timezone.utc).date()
     sent_brief = set()
     while True:

@@ -26,7 +26,7 @@ state = {"start_ts": 0, "start_bal": START_BAL, "bal": START_BAL, "peak": START_
          "max_dd": 0.0, "n": 0, "w": 0, "l": 0, "R": 0.0, "long": [0, 0.0], "short": [0, 0.0],
          "setups": {}, "open": [], "msg_id": None}
 
-OPEN_KEYS = ("id", "symbol", "side", "price", "sl", "tp1", "tp2", "ts", "setup", "risk_usd")
+OPEN_KEYS = ("id", "symbol", "side", "price", "sl", "tp1", "tp2", "ts", "setup", "risk_usd", "atr", "ver")
 
 
 def _tg(method, **payload):
