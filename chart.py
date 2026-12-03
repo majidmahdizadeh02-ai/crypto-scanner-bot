@@ -34,7 +34,26 @@ def _fmt(x):
     return f"{x:.8f}".rstrip("0").rstrip(".")
 
 
-def render(m15, sig, title_setup, bars=100, tf="15m", extra=None):
+FIB_COL = "#ffd54f"
+
+
+def _draw_fib(ax, fib, a, n_shown, right, same_tf):
+    """Fib retracement / extension lines, the 0.5-0.618 zone and the impulse leg."""
+    lv = fib["levels"]
+    z1, z2 = sorted(fib["zone"])
+    ax.axhspan(z1, z2, color=FIB_COL, alpha=0.10)
+    x0 = max(0, fib["swing_idx"] - a) if same_tf else 0
+    for key in ("0.382", "0.5", "0.618", "0.786", "1", "1.272", "1.618", "2"):
+        y = lv[key]
+        ax.hlines(y, x0, right, color=FIB_COL, lw=0.8, ls=":", alpha=0.85)
+        ax.text(n_shown + 0.5, y, f"Fib {key}", color=FIB_COL, fontsize=6.5, va="bottom", ha="left", alpha=0.95)
+    if same_tf and fib["swing_idx"] >= a:
+        ax.plot([fib["swing_idx"] - a, fib["ext_idx"] - a], [fib["swing"], fib["ext"]],
+                color=FIB_COL, lw=1.2, ls="--", alpha=0.9)
+    ax.plot([], [], color=FIB_COL, ls=":", label="Fibonacci")
+
+
+def render(m15, sig, title_setup, bars=100, tf="15m", extra=None, fib=None, fib_tf="15m"):
     """m15: dict of closed candles of timeframe tf (needs >= 200 for EMA200); sig: signal dict.
     extra: TradingView-indicator overlays, list of dicts {label, y (full-length series),
     color, or colors (per-bar list) for a line that changes colour with the trend}."""
@@ -91,6 +110,9 @@ def render(m15, sig, title_setup, bars=100, tf="15m", extra=None):
         else:
             ax.step(xs, y, where="mid", color=ov["color"], lw=1.8, label=ov["label"])
 
+    if fib:
+        _draw_fib(ax, fib, a, len(xs), len(xs) + 24, same_tf=(fib_tf == tf))
+
     # trade levels
     last = xs[-1]
     levels = [("TP2", sig["tp2"], "#00e676"), ("TP1", sig["tp1"], "#66bb6a"),
@@ -109,8 +131,9 @@ def render(m15, sig, title_setup, bars=100, tf="15m", extra=None):
     ax.annotate("", xy=(last, l[-1] if g == 1 else h[-1]), xytext=(last, y_mark),
                 arrowprops=dict(arrowstyle="->", color=UP if g == 1 else DN, lw=2))
     ov_vals = [v for ov in extra or [] for v in ov["y"][sl_][-60:] if v == v]
-    lo_y = min([min(l), sig["sl"], sig["tp2"]] + ov_vals)
-    hi_y = max([max(h), sig["sl"], sig["tp2"]] + ov_vals)
+    fib_vals = [fib["levels"][k] for k in ("1", "1.618")] if fib else []
+    lo_y = min([min(l), sig["sl"], sig["tp2"]] + ov_vals + fib_vals)
+    hi_y = max([max(h), sig["sl"], sig["tp2"]] + ov_vals + fib_vals)
     pad = (hi_y - lo_y) * 0.04
     ax.set_ylim(lo_y - pad, hi_y + pad)
     ax.legend(loc="upper left", fontsize=7, facecolor=BG, edgecolor=GRID, labelcolor=FG, ncol=5)

@@ -18,7 +18,7 @@ log = logging.getLogger("paper")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 START_BAL = float(os.getenv("PAPER_START_BALANCE", "1000"))
-RISK_PCT = float(os.getenv("RISK_PERCENT", "1"))
+RISK_PCT = float(os.getenv("RISK_PCT", os.getenv("RISK_PERCENT", "1")))
 TAG = "PAPER_STATE "
 API = f"https://api.telegram.org/bot{TOKEN}"
 
@@ -26,7 +26,8 @@ state = {"start_ts": 0, "start_bal": START_BAL, "bal": START_BAL, "peak": START_
          "max_dd": 0.0, "n": 0, "w": 0, "l": 0, "R": 0.0, "long": [0, 0.0], "short": [0, 0.0],
          "setups": {}, "open": [], "msg_id": None}
 
-OPEN_KEYS = ("id", "symbol", "side", "price", "sl", "tp1", "tp2", "ts", "setup", "risk_usd", "atr", "ver", "max_bars", "tv")
+OPEN_KEYS = ("id", "symbol", "side", "price", "sl", "tp1", "tp2", "ts", "setup", "risk_usd", "atr", "ver", "max_bars", "tv",
+             "limit", "plan_mode", "rr_tp1", "risk_pct", "filled", "fill_offset")
 
 
 def _tg(method, **payload):
@@ -88,6 +89,14 @@ def open_trade(sig):
     state["open"].append(rec)
     save()
     return risk_usd
+
+
+def cancel_trade(sig_id):
+    """Limit order never filled: drop it without counting a trade."""
+    n = len(state["open"])
+    state["open"] = [o for o in state["open"] if o["id"] != sig_id]
+    if len(state["open"]) != n:
+        save()
 
 
 def close_trade(sig_id, R):
