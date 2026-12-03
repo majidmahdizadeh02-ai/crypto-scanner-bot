@@ -19,6 +19,11 @@ Walk-forward result (fees 0.12% round trip, stop wins ties):
   unseen   2026-11-05 .. 12-03:  v4 181 trades, 58% win, +0.12R, PF 1.26, max DD 12.7R
                                  v5  67 trades, 67% win, +0.39R, PF 2.11, max DD  8.1R
 Most unseen trades were shorts (falling market); longs are few and unproven.
+
+Non-crypto contracts (gold, silver, oil, indices, tokenized stocks/ETFs) keep
+the plain v4 rules and exits: on 12 of them the v5 filters lost in training
+(22 trades, -0.24R) while v4 rules were slightly positive (90 trades, +0.07R),
+and a BTC filter makes no sense there.
 """
 import strategy as S
 import strategy4 as V4
@@ -63,23 +68,33 @@ def btc_bias(h1, h4):
     return S.htf_bias(H, len(h1["close"]) - 1, len(h4["close"]) - 1)
 
 
-def setup_at(m15, h1, h4, btc=0):
+NON_CRYPTO = ("STOCK", "XAU", "SILVER", "GOLD", "PAXG", "OIL", "SPX", "NAS100", "SPY", "QQQ",
+              "SOXL", "SOXS", "NVIDIA", "TESLA", "ANTHROPIC", "OPENAI", "KORU", "SNXX", "MUU",
+              "DRAM", "COPPER", "NATGAS", "PLATINUM", "PALLADIUM")
+
+
+def is_crypto(symbol):
+    return not any(k in symbol for k in NON_CRYPTO)
+
+
+def setup_at(m15, h1, h4, btc=0, symbol=""):
     """Evaluate the last closed 15m candle. btc = BTC bias from btc_bias()."""
     sig = V4.setup_at(m15, h1, h4)
     if not sig:
         return None
     g = 1 if sig["side"] == "LONG" else -1
     a1 = adx(h1["high"], h1["low"], h1["close"])[-1]
-    if a1 < MIN_ADX_1H or btc * g < 0 or sig["atr_pct"] < MIN_ATR_PCT:
+    crypto = is_crypto(symbol)
+    if crypto and (a1 < MIN_ADX_1H or btc * g < 0 or sig["atr_pct"] < MIN_ATR_PCT):
         return None
     price = sig["price"]
     d = sig["price"] - sig["sl"] if g == 1 else sig["sl"] - sig["price"]  # = 2 x ATR
     E = S.prep_entry(m15)
     i = len(m15["close"]) - 1
-    e200_1h = S.ema(h1["close"], 200)[-1]
-    sig.update(tp1=price + g * d * TP1_R, tp2=price + g * d * TP2_R, atr=d / SL_ATR,
-               adx1h=a1, btc=btc, ver=5, ema20=E["ema_f"][i], ema50=E["ema_s"][i],
-               above200_1h=h1["close"][-1] > e200_1h)
+    sig.update(atr=d / SL_ATR, adx1h=a1, btc=btc if crypto else 0, ema20=E["ema_f"][i],
+               ema50=E["ema_s"][i], ver=5 if crypto else 4)
+    if crypto:
+        sig.update(tp1=price + g * d * TP1_R, tp2=price + g * d * TP2_R)
     return sig
 
 

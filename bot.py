@@ -182,7 +182,7 @@ def analyze(symbol, funding, btc=0):
         return None
     E = S.prep_entry(m15)
     i = len(m15["close"]) - 1
-    sig = V5.setup_at(m15, h1, h4, btc)
+    sig = V5.setup_at(m15, h1, h4, btc, symbol)
     if sig:
         lev = max(1, min(MAX_LEV, int(10 / sig["stop_pct"]))) if sig["stop_pct"] > 0 else 1
         candle_close = m15["time"][i] + 900
@@ -310,7 +310,8 @@ def caption_v5(s):
     trend = "صعودی" if long_ else "نزولی"
     adx = s.get("adx1h", 0)
     adx_fa = "خیلی قوی" if adx >= 40 else ("قوی" if adx >= 30 else "متوسط رو به قوی")
-    btc_fa = {1: "هم‌جهت", 0: "خنثی", -1: "مخالف"}[s.get("btc", 0) * (1 if long_ else -1)]
+    v5 = s.get("ver") == 5
+    btc_fa = ("، بیت‌کوین " + {1: "هم‌جهت", 0: "خنثی", -1: "مخالف"}[s.get("btc", 0) * (1 if long_ else -1)]) if v5 else ""
     ema_ok = (s["price"] > s.get("ema20", 0) > s.get("ema50", 0)) if long_ else (s["price"] < s.get("ema20", 1e18) < s.get("ema50", 1e18))
     pats = "، ".join(P.LABELS[p] for p in s.get("pats", []) if p in P.LABELS) or "-"
     mood = macro.mood_line()
@@ -318,7 +319,7 @@ def caption_v5(s):
         f"{icon} <b>{side_fa} {pair}</b> | KCEX فیوچرز، ۱۵ دقیقه\n"
         f"📌 {V5.NAMES.get(s.get('setup'), '')}\n\n"
         f"🧭 <b>تحلیل تکنیکال</b>\n"
-        f"• روند: ۱ و ۴ ساعته {trend}، ADX ساعتی {fa(format(adx, '.0f'))} ({adx_fa})، بیت‌کوین {btc_fa}"
+        f"• روند: ۱ و ۴ ساعته {trend}، ADX ساعتی {fa(format(adx, '.0f'))} ({adx_fa}){btc_fa}"
         + ("، EMA20/50 هم‌جهت" if ema_ok else "") + "\n"
         f"• ساختار: {'HH/HL' if long_ else 'LH/LL'} در ۱۵ دقیقه و ۱ ساعته | کندل: {pats}\n"
         f"• RSI: {fa(format(s['rsi'], '.0f'))} ({rsi_fa(s['rsi'], s['side'])})\n"
@@ -326,7 +327,8 @@ def caption_v5(s):
         f"ورود: {fmt(s['price'])}\n"
         f"حد ضرر: {fmt(s['sl'])} ({fa(format(s['stop_pct'], '.2f'))}%)\n"
         f"تارگت ۱: {fmt(s['tp1'])} (۱R، نصف را ببند، حد ضرر به ورود)\n"
-        f"تارگت ۲: {fmt(s['tp2'])} (۴R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n"
+        + (f"تارگت ۲: {fmt(s['tp2'])} (۴R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n" if v5 else
+           f"تارگت ۲: {fmt(s['tp2'])} (۲R، قوانین نسخه ۴ برای طلا/نقره/سهام)\n") +
         f"اهرم حداکثر {fa(s['lev'])}x ایزوله | ریسک {fa(RISK_PCT)}% حساب | فاندینگ {fa(format(s['funding'], '+.3f'))}%\n"
         + (f"{mood}\n" if mood else "") +
         "این توصیه مالی نیست."
@@ -355,7 +357,8 @@ def message(s):
             f"حد ضرر: {fmt(s['sl'])} ({fa(format(s['stop_pct'], '.2f'))}%، "
             f"{fa(format(V.SL_ATR, 'g'))} برابر ATR)\n"
             f"تارگت ۱: {fmt(s['tp1'])} ({fa(format(V.TP1_R, 'g'))}R، نصف پوزیشن را ببند و حد ضرر را به نقطه ورود ببر)\n"
-            f"تارگت ۲: {fmt(s['tp2'])} ({fa(format(V5.TP2_R, 'g'))}R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n\n"
+            + (f"تارگت ۲: {fmt(s['tp2'])} ({fa(format(V5.TP2_R, 'g'))}R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n\n"
+               if s.get("ver") == 5 else f"تارگت ۲: {fmt(s['tp2'])} (۲R)\n\n") +
             f"اهرم: حداکثر {fa(s['lev'])}x، مارجین Isolated\n"
             f"ریسک: {fa(RISK_PCT)}% حساب در هر معامله\n"
             f"فاندینگ {fa(format(s['funding'], '+.4f'))}%\n"
