@@ -4,7 +4,7 @@ Plain matplotlib (no pandas / mplfinance) so the Render free instance stays
 light. Text on the chart is English on purpose (no RTL font issues); the
 Persian explanation goes in the Telegram caption.
 
-Panels: 15m candles (last ~100 bars) with EMA20/50/200 and Bollinger(20,2),
+Panels: 15m candles (1h for the Hull Suite setup) (last ~100 bars) with EMA20/50/200 and Bollinger(20,2),
 entry / stop / TP1 / TP2 lines and the signal candle marked; volume with its
 20-bar average; RSI(14) with 30/50/70 guides.
 """
@@ -34,8 +34,11 @@ def _fmt(x):
     return f"{x:.8f}".rstrip("0").rstrip(".")
 
 
-def render(m15, sig, title_setup, bars=100):
-    """m15: dict of closed 15m candles (needs >= 200 for EMA200); sig: signal dict."""
+def render(m15, sig, title_setup, bars=100, tf="15m", extra=None):
+    """m15: dict of closed candles of timeframe tf (needs >= 200 for EMA200); sig: signal dict.
+    extra: TradingView-indicator overlays, list of dicts {label, y (full-length series),
+    color, or colors (per-bar list) for a line that changes colour with the trend}."""
+    bar_sec = 3600 if tf == "1h" else 900
     c_all = m15["close"]
     ema20, ema50, ema200 = S.ema(c_all, 20), S.ema(c_all, 50), S.ema(c_all, 200)
     mid, up, lo, _ = P.bollinger(c_all)
@@ -71,6 +74,22 @@ def render(m15, sig, title_setup, bars=100):
     ax.plot(xs, up[sl_], color="#90a4ae", lw=0.8, ls="--", label="BB(20,2)")
     ax.plot(xs, lo[sl_], color="#90a4ae", lw=0.8, ls="--")
     ax.fill_between(xs, lo[sl_], up[sl_], color="#90a4ae", alpha=0.06)
+    for ov in extra or []:
+        y = ov["y"][sl_]
+        if ov.get("colors"):
+            cs = ov["colors"][sl_]
+            for k in range(1, len(y)):
+                if y[k] == y[k] and y[k - 1] == y[k - 1]:
+                    ax.plot([k - 1, k], [y[k - 1], y[k]], color=cs[k], lw=2.2, solid_capstyle="round")
+            ax.plot([], [], color=cs[-1], lw=2.2, label=ov["label"])
+            if len(y) > 1 and y[-1] == y[-1]:     # mark the flip on the signal bar
+                ax.scatter([len(y) - 1], [y[-1]], s=90, color=cs[-1], edgecolor="white", zorder=6)
+                ax.annotate(ov.get("flip_text", "flip"), xy=(len(y) - 1, y[-1]), xytext=(-120, -34 if cs[-1] == "#00e676" else 30),
+                            textcoords="offset points", color=cs[-1], fontsize=8, fontweight="bold",
+                            bbox=dict(boxstyle="round,pad=0.2", facecolor=BG, edgecolor=cs[-1], alpha=0.85),
+                            arrowprops=dict(arrowstyle="->", color=cs[-1], lw=1))
+        else:
+            ax.step(xs, y, where="mid", color=ov["color"], lw=1.8, label=ov["label"])
 
     # trade levels
     last = xs[-1]
@@ -89,14 +108,15 @@ def render(m15, sig, title_setup, bars=100):
     y_mark = l[-1] - (h[-1] - l[-1]) * 0.6 if g == 1 else h[-1] + (h[-1] - l[-1]) * 0.6
     ax.annotate("", xy=(last, l[-1] if g == 1 else h[-1]), xytext=(last, y_mark),
                 arrowprops=dict(arrowstyle="->", color=UP if g == 1 else DN, lw=2))
-    lo_y = min(min(l), sig["sl"], sig["tp2"])
-    hi_y = max(max(h), sig["sl"], sig["tp2"])
+    ov_vals = [v for ov in extra or [] for v in ov["y"][sl_][-60:] if v == v]
+    lo_y = min([min(l), sig["sl"], sig["tp2"]] + ov_vals)
+    hi_y = max([max(h), sig["sl"], sig["tp2"]] + ov_vals)
     pad = (hi_y - lo_y) * 0.04
     ax.set_ylim(lo_y - pad, hi_y + pad)
-    ax.legend(loc="upper left", fontsize=7, facecolor=BG, edgecolor=GRID, labelcolor=FG, ncol=4)
+    ax.legend(loc="upper left", fontsize=7, facecolor=BG, edgecolor=GRID, labelcolor=FG, ncol=5)
     side = "LONG" if g == 1 else "SHORT"
     pair = sig["symbol"].replace("_", "/")
-    ax.set_title(f"{pair}  15m   {side}  |  {title_setup}", color=UP if g == 1 else DN,
+    ax.set_title(f"{pair}  {tf}   {side}  |  {title_setup}", color=UP if g == 1 else DN,
                  fontsize=12, fontweight="bold", loc="left", pad=18)
     info = (f"RSI {sig['rsi']:.0f}   Vol x{sig['vol_x']:.1f}   ADX(1h) {sig.get('adx1h', 0):.0f}   "
             f"ATR {sig['atr_pct']:.2f}%   Stop {sig['stop_pct']:.2f}%")
@@ -119,12 +139,12 @@ def render(m15, sig, title_setup, bars=100):
 
     # time axis (Tehran)
     t = m15["time"][sl_]
-    ticks = list(range(0, len(xs), 16))
+    ticks = list(range(0, len(xs), 16 if tf == "15m" else 12))
     for x_ in (ax, axv):
         x_.set_xticks(ticks)
         x_.set_xticklabels([])
     axr.set_xticks(ticks)
-    axr.set_xticklabels([datetime.fromtimestamp(t[k] + 900, TEHRAN).strftime("%d %b %H:%M") for k in ticks],
+    axr.set_xticklabels([datetime.fromtimestamp(t[k] + bar_sec, TEHRAN).strftime("%d %b %H:%M") for k in ticks],
                         color=FG, fontsize=7)
     axr.set_xlabel("Tehran time  |  signals only, not financial advice", color="#78909c", fontsize=7)
 

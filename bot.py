@@ -1,6 +1,12 @@
 """
 Crypto Scanner Bot for KCEX futures traders (signals only, no auto-trading).
 
+v6: v5 plus popular public TradingView scripts that passed the same walk-forward
+test (strategy6.py, tvind.py). Crypto v5 setups are only sent when the UT Bot
+Alerts (QuantNomad) ATR trailing stop agrees with the trade; the chart draws that
+line. Optional extra setup: Hull Suite (HMA 55) 1h trend flip, off unless
+HULL_1H=1 (weaker on unseen data); its chart is 1h with the Hull line.
+
 v5: same two v4 setups, but only when the 1h trend is strong (ADX >= 25), BTC's
 1h/4h trend is not against the trade and 15m ATR >= 0.5% (strategy5.py). Exit:
 2xATR stop, TP1 1R (half off, stop to entry), runner trails 2xATR with TP2 at 4R.
@@ -33,6 +39,7 @@ Environment variables (set them in Render, never in code):
   MAX_LEVERAGE         leverage cap shown in signals, default 5
   RISK_PERCENT         account risk per trade shown, default 1
   SIGNAL_LOG           file for the signal journal, default signals.jsonl
+  HULL_1H              1 = also send Hull Suite 1h setups, default 0 (off)
 
 Every signal and result is also printed as one "SIGNAL_JSON"/"RESULT_JSON" log
 line, so the record survives in Render's logs even if the free instance's disk
@@ -52,6 +59,8 @@ import requests
 import strategy as S
 import strategy4 as V
 import strategy5 as V5
+import strategy6 as V6
+import tvind as TV
 import chart
 import macro
 import paper
@@ -182,12 +191,12 @@ def analyze(symbol, funding, btc=0):
         return None
     E = S.prep_entry(m15)
     i = len(m15["close"]) - 1
-    sig = V5.setup_at(m15, h1, h4, btc, symbol)
+    sig = V6.setup_at(m15, h1, h4, btc, symbol)
     if sig:
         lev = max(1, min(MAX_LEV, int(10 / sig["stop_pct"]))) if sig["stop_pct"] > 0 else 1
         candle_close = m15["time"][i] + 900
         return dict(sig, type="SIGNAL", symbol=symbol, lev=lev, funding=funding * 100,
-                    ts=candle_close, id=f"{symbol}-{candle_close}", _m15=m15)
+                    ts=candle_close, id=f"{symbol}-{candle_close}", _m15=m15, _h1=h1)
     c, v = E["c"], E["v"]
     change = (c[i] - c[i - 1]) / c[i - 1] * 100
     vol_x = v[i] / (E["vavg"][i] or 1e-12)
@@ -209,7 +218,7 @@ def follow_up():
             continue
         a = idx[0]
         out, r, bars, stop_now = V5.resolve(s, k["high"][a:], k["low"][a:], k["close"][a:],
-                                            max_bars=MAX_HOLD_BARS)
+                                            max_bars=s.get("max_bars") or MAX_HOLD_BARS)
         if out == "OPEN":
             continue
         if out == "OPEN_TP1":
@@ -315,19 +324,29 @@ def caption_v5(s):
     ema_ok = (s["price"] > s.get("ema20", 0) > s.get("ema50", 0)) if long_ else (s["price"] < s.get("ema20", 1e18) < s.get("ema50", 1e18))
     pats = "، ".join(P.LABELS[p] for p in s.get("pats", []) if p in P.LABELS) or "-"
     mood = macro.mood_line()
+    hull = s.get("setup") == "hull1h"
+    tv_line = ""
+    if s.get("tv") == "ut_bot":
+        tv_line = (f"• {V6.TV_FA['ut_bot']}: قیمت {'بالای' if long_ else 'زیر'} حد ضرر متحرک UT Bot "
+                   f"(ATR ۱۰، ضریب ۱) است؛ خط نارنجی روی چارت\n")
+    elif hull:
+        tv_line = (f"• {V6.TV_FA['hull']}: رنگ میانگین هال ۵۵ ساعتی به {'سبز (صعودی)' if long_ else 'قرمز (نزولی)'} "
+                   f"برگشت؛ خط هال روی چارت ۱ ساعته\n")
     return (
-        f"{icon} <b>{side_fa} {pair}</b> | KCEX فیوچرز، ۱۵ دقیقه\n"
-        f"📌 {V5.NAMES.get(s.get('setup'), '')}\n\n"
+        f"{icon} <b>{side_fa} {pair}</b> | KCEX فیوچرز، {'۱ ساعته' if hull else '۱۵ دقیقه'}\n"
+        f"📌 {V6.NAMES.get(s.get('setup'), '')}" + (" + تأیید UT Bot" if s.get("tv") == "ut_bot" else "") + "\n\n"
         f"🧭 <b>تحلیل تکنیکال</b>\n"
         f"• روند: ۱ و ۴ ساعته {trend}، ADX ساعتی {fa(format(adx, '.0f'))} ({adx_fa}){btc_fa}"
         + ("، EMA20/50 هم‌جهت" if ema_ok else "") + "\n"
-        f"• ساختار: {'HH/HL' if long_ else 'LH/LL'} در ۱۵ دقیقه و ۱ ساعته | کندل: {pats}\n"
-        f"• RSI: {fa(format(s['rsi'], '.0f'))} ({rsi_fa(s['rsi'], s['side'])})\n"
+        + tv_line +
+        (f"• ساختار: {'HH/HL' if long_ else 'LH/LL'} در ۱۵ دقیقه و ۱ ساعته | کندل: {pats}\n" if not hull else "") +
+        f"• RSI ۱۵ دقیقه: {fa(format(s['rsi'], '.0f'))} ({rsi_fa(s['rsi'], s['side'])})\n"
         f"• حجم: {fa(format(s['vol_x'], '.1f'))} برابر میانگین ۲۰ کندل | ATR {fa(format(s['atr_pct'], '.2f'))}%\n\n"
         f"ورود: {fmt(s['price'])}\n"
         f"حد ضرر: {fmt(s['sl'])} ({fa(format(s['stop_pct'], '.2f'))}%)\n"
         f"تارگت ۱: {fmt(s['tp1'])} (۱R، نصف را ببند، حد ضرر به ورود)\n"
-        + (f"تارگت ۲: {fmt(s['tp2'])} (۴R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR)\n" if v5 else
+        + (f"تارگت ۲: {fmt(s['tp2'])} (۴R، بقیه با حد ضرر متحرک {fa(format(V5.TRAIL_ATR, 'g'))}×ATR"
+           + ("، حداکثر ۴۸ ساعت" if hull else "") + ")\n" if v5 else
            f"تارگت ۲: {fmt(s['tp2'])} (۲R، قوانین نسخه ۴ برای طلا/نقره/سهام)\n") +
         f"اهرم حداکثر {fa(s['lev'])}x ایزوله | ریسک {fa(RISK_PCT)}% حساب | فاندینگ {fa(format(s['funding'], '+.3f'))}%\n"
         + (f"{mood}\n" if mood else "") +
@@ -350,7 +369,7 @@ def message(s):
     trend = "صعودی" if s["side"] == "LONG" else "نزولی"
     pats = "، ".join(P.LABELS[p] for p in s.get("pats", []) if p in P.LABELS)
     return (f"{icon} {tag}<b>{side_fa} {pair}</b> (فیوچرز KCEX، تایم ۱۵ دقیقه)\n"
-            f"📌 {V.NAMES.get(s.get('setup'), '')} | روند ۱ و ۴ ساعته {trend} | ساختار {'HH/HL' if s['side'] == 'LONG' else 'LH/LL'}"
+            f"📌 {V6.NAMES.get(s.get('setup'), '')} | روند ۱ و ۴ ساعته {trend} | ساختار {'HH/HL' if s['side'] == 'LONG' else 'LH/LL'}"
             + (f" | {pats}" if pats else "") +
             f" | حجم {fa(format(s['vol_x'], '.1f'))} برابر\n\n"
             f"ورود: {fmt(s['price'])}\n"
@@ -369,7 +388,7 @@ def message(s):
 def result_message(s, rec):
     pair = s["symbol"].replace("_", "/")
     label = {"SL": "❌ حد ضرر خورد", "TP1": "✅ تارگت ۱ خورد (بقیه با حد ضرر متحرک / سر به سر بسته شد)",
-             "TP2": "✅✅ تارگت ۲ خورد", "TIME": "⏱ بعد از ۲۴ ساعت بسته شد"}[rec["result"]]
+             "TP2": "✅✅ تارگت ۲ خورد", "TIME": f"⏱ بعد از {fa((s.get('max_bars') or MAX_HOLD_BARS) // 4)} ساعت بسته شد"}[rec["result"]]
     hours = rec["bars"] * 15 / 60
     return (f"{label}\n<b>{pair}</b> {'لانگ' if s['side'] == 'LONG' else 'شورت'} از {fmt(s['price'])}\n"
             f"نتیجه: {fa(format(rec['R'], '+.2f'))}R (بعد از کارمزد)، بعد از {fa(format(hours, '.1f'))} ساعت")
@@ -409,7 +428,8 @@ def scan_once():
                     continue
                 journal("SIGNAL", {k: s.get(k) for k in ("id", "symbol", "side", "price", "sl", "tp1",
                                                          "tp2", "stop_pct", "rsi", "vol_x", "ts", "setup",
-                                                         "atr", "ver", "adx1h", "btc")})
+                                                         "atr", "ver", "adx1h", "btc", "tv", "tf",
+                                                         "max_bars")})
                 s["risk_usd"] = paper.open_trade(s)
                 with lock:
                     open_signals.append(s)
@@ -423,11 +443,27 @@ def scan_once():
     log.info("scan done, %d signals, %d open", found, len(open_signals))
 
 
+def render_chart(m15, h1, s):
+    """Chart with the TradingView indicator of the setup drawn on it."""
+    name = V6.EN_NAMES.get(s.get("setup"), "")
+    if s.get("setup") == "hull1h" and h1:
+        d, hma = TV.hull(h1["close"], 55)
+        cols = ["#00e676" if x == 1 else "#ff1744" for x in d]
+        return chart.render(h1, s, "Hull Suite HMA55 (1h)", tf="1h",
+                            extra=[{"label": "Hull 55", "y": hma, "colors": cols,
+                                    "flip_text": "Hull turned " + ("UP" if d[-1] == 1 else "DOWN")}])
+    if s.get("tv") == "ut_bot":
+        _, line = V6.ut_state(m15)
+        return chart.render(m15, s, name + " + UT Bot",
+                            extra=[{"label": "UT Bot stop", "y": line, "color": "#ff9800"}])
+    return chart.render(m15, s, name)
+
+
 def send_signal(s):
     """Chart photo + Persian TA caption; plain text if the chart fails."""
-    m15 = s.pop("_m15", None)
+    m15, h1 = s.pop("_m15", None), s.pop("_h1", None)
     try:
-        png = chart.render(m15, s, V5.EN_NAMES.get(s.get("setup"), "")) if m15 else None
+        png = render_chart(m15, h1, s) if m15 else None
     except Exception as e:
         log.warning("chart failed for %s: %s", s["symbol"], e)
         png = None
@@ -444,9 +480,10 @@ def scanner_loop():
     known = {o["id"] for o in open_signals}
     restored = [o for o in paper.load() if o["id"] not in known]
     open_signals.extend(restored)
-    send("✅ اسکنر کریپتو نسخه ۵ شروع به کار کرد: ستاپ‌های پرایس اکشن نسخه ۴ فقط وقتی روند ساعتی قوی است "
-         "(ADX ≥ ۲۵)، بیت‌کوین مخالف نیست و نوسان کافی است؛ خروج با تارگت ۱ و حد ضرر متحرک؛ "
-         "هر سیگنال با تصویر چارت و تحلیل تکنیکال.\n" + paper.summary_fa(fa))
+    send("✅ اسکنر کریپتو نسخه ۶ شروع به کار کرد: ستاپ‌های نسخه ۵ (روند ساعتی قوی، بیت‌کوین مخالف نیست) "
+         "فقط با تأیید اندیکاتور UT Bot از TradingView"
+         + ("، به‌علاوه ستاپ Hull Suite ساعتی" if V6.HULL_ON else "") +
+         "؛ خروج با تارگت ۱ و حد ضرر متحرک؛ هر سیگنال با تصویر چارت و خط اندیکاتور.\n" + paper.summary_fa(fa))
     last_day = datetime.now(timezone.utc).date()
     sent_brief = set()
     while True:
