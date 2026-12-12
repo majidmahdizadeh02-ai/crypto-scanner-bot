@@ -12,7 +12,8 @@ from email.utils import parsedate_to_datetime
 
 import requests
 
-FEED = "https://www.coindesk.com/arc/outboundfeeds/rss/"
+FEEDS = ["https://feeds.feedburner.com/CoinDesk",          # CoinDesk's own feed, mirrored (direct URL rate-limits bots)
+         "https://www.coindesk.com/arc/outboundfeeds/rss/"]
 MAX_ITEMS = 7
 log = logging.getLogger("news")
 FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
@@ -23,12 +24,16 @@ SECTION_FA = {"markets": "بازار", "policy": "قانون‌گذاری", "tec
 
 def fetch(hours=24, now=None):
     """[(when, title, link, section)] newest first, last `hours`, deduped. [] on any error."""
-    try:
-        r = requests.get(FEED, timeout=20, headers={"User-Agent": "Mozilla/5.0 crypto-scanner-bot"})
-        r.raise_for_status()
-        root = ET.fromstring(r.content)
-    except Exception as e:
-        log.warning("coindesk feed failed: %s", e)
+    root = None
+    for feed in FEEDS:
+        try:
+            r = requests.get(feed, timeout=20, headers={"User-Agent": "Mozilla/5.0 crypto-scanner-bot"})
+            r.raise_for_status()
+            root = ET.fromstring(r.content)
+            break
+        except Exception as e:
+            log.warning("coindesk feed %s failed: %s", feed, e)
+    if root is None:
         return []
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(hours=hours)
