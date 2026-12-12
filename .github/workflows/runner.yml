@@ -1,0 +1,62 @@
+# Self-rescheduling runner: GitHub's cron never fired for this repo, so one job
+# loops ~5h45m (scan8 every hour at :07, Fed every 5 min) and then dispatches
+# itself again (workflow_dispatch from GITHUB_TOKEN is allowed to start a run).
+# The 6-hourly schedule is only a backup to restart the chain if it ever breaks.
+name: runner
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: runner
+  cancel-in-progress: false
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ACCOUNT_SIZE: ${{ vars.ACCOUNT_SIZE || '1000' }}
+      RISK_PCT: ${{ vars.RISK_PCT || '1' }}
+      MAX_SIGNALS_PER_DAY: ${{ vars.MAX_SIGNALS_PER_DAY || '2' }}
+      STATE_FILE: state-wt/state/signals8.json
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load state branch
+        run: |
+          git fetch -q origin bot-state && git worktree add -B bot-state state-wt FETCH_HEAD
+          mkdir -p state-wt/state
+          cd state-wt && git config user.name "runner-bot" && git config user.email "runner-bot@users.noreply.github.com"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests
+      - name: Loop
+        run: |
+          save() {
+            ( cd state-wt && git add state && { git commit -qm "$1 $(date -u +%FT%TZ)" || exit 0; }
+              for i in 1 2 3 4; do git pull -q --rebase origin bot-state && git push -q origin bot-state && exit 0; sleep 5; done
+              echo "state push failed" ) || true
+          }
+          refresh() { ( cd state-wt && git pull -q --rebase origin bot-state ) || true; }
+          end=$(( $(date +%s) + 345*60 ))
+          last_scan_hour=""
+          while [ "$(date +%s)" -lt "$end" ]; do
+            hour=$(date -u +%Y%m%d%H); min=$(date -u +%-M)
+            if [ "$hour" != "$last_scan_hour" ] && { [ "$min" -ge 7 ] || [ -z "$last_scan_hour" ]; }; then
+              refresh; timeout 540 python bot8.py || echo "scan failed"; save state; last_scan_hour=$hour
+            fi
+            refresh; timeout 120 python fed.py || echo "fed failed"; save fed
+            sleep $(( 300 - $(date +%s) % 300 ))
+          done
+      - name: Dispatch next run
+        if: always()
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/runner.yml/dispatches" \
+            -d '{"ref":"main"}'

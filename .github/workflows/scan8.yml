@@ -5,8 +5,6 @@
 # Signal state is kept in state/signals8.json on the `bot-state` branch.
 name: scan8
 on:
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch: {}
 permissions:
   contents: write

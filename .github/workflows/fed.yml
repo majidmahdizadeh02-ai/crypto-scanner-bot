@@ -1,8 +1,6 @@
 # Fed press releases -> Telegram within ~5-15 min (GitHub cron can lag). Free on a public repo.
 name: fed
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch: {}
 permissions:
   contents: write
