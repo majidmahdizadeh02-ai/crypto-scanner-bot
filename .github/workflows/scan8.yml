@@ -1,0 +1,46 @@
+# v8 scanner on GitHub Actions (free). Runs hourly: answers /stats, follows open
+# signals (reply-to updates) and scans after each 4h close (00/04/08/12/16/20 UTC).
+# Secrets (Settings > Secrets and variables > Actions): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+# Optional repository variables: ACCOUNT_SIZE, RISK_PCT, MAX_SIGNALS_PER_DAY.
+# Signal state is kept in state/signals8.json on the `bot-state` branch.
+name: scan8
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: scan8
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load state branch
+        run: |
+          if git fetch -q origin bot-state; then git worktree add -B bot-state state-wt FETCH_HEAD
+          else git worktree add --orphan -b bot-state state-wt; fi
+          mkdir -p state-wt/state
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Run one pass
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACCOUNT_SIZE: ${{ vars.ACCOUNT_SIZE || '1000' }}
+          RISK_PCT: ${{ vars.RISK_PCT || '1' }}
+          MAX_SIGNALS_PER_DAY: ${{ vars.MAX_SIGNALS_PER_DAY || '2' }}
+          STATE_FILE: state-wt/state/signals8.json
+        run: python bot8.py
+      - name: Save state
+        run: |
+          cd state-wt
+          git config user.name "scan8-bot"; git config user.email "scan8-bot@users.noreply.github.com"
+          git add state/signals8.json
+          git commit -qm "state $(date -u +%FT%TZ)" || exit 0
+          git push -q origin bot-state

@@ -2,3 +2,5 @@ signals.jsonl
 backtest_trades.json
 bt60.log
 __pycache__/
+state/
+state-wt/

@@ -1,0 +1,62 @@
+{
+ "note": "Tuned on the first 70% (2025-12-12..2026-08-24 UTC) of the 365-day Binance 4h backtest; setups kept only if the last 30% (test) gave >=30 trades and avg R > 0, alone AND inside the combined portfolio, with max 2 signals per day. See REPORT_V8.md.",
+ "weights": {
+  "ema_stack": 4.7,
+  "macd": 4.7,
+  "rsi4": 4.7,
+  "st": 4.7,
+  "ichi": 4.7,
+  "vol": 4.7,
+  "fib_gz": 4.7,
+  "rsi1h_reb": 4.7,
+  "adx25": 4.7,
+  "utbot": 4.7
+ },
+ "enabled": [
+  "breakout",
+  "sweep"
+ ],
+ "backtest_test": {
+  "pullback": {
+   "n": 93,
+   "win": 34.4
+  },
+  "breakout": {
+   "n": 30,
+   "win": 56.7
+  },
+  "sweep": {
+   "n": 57,
+   "win": 52.6
+  },
+  "tv_squeeze": {
+   "n": 20,
+   "win": 50.0
+  },
+  "tv_wavetrend": {
+   "n": 0,
+   "win": 0
+  },
+  "tv_vixfix": {
+   "n": 24,
+   "win": 29.2
+  },
+  "tv_bbrsi": {
+   "n": 0,
+   "win": 0
+  },
+  "tv_fvg": {
+   "n": 17,
+   "win": 35.3
+  },
+  "tv_rsidiv": {
+   "n": 0,
+   "win": 0
+  },
+  "tv_emamacd": {
+   "n": 7,
+   "win": 42.9
+  }
+ },
+ "max_signals_per_day": 2
+}
