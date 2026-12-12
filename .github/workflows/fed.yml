@@ -1,0 +1,35 @@
+# Fed press releases -> Telegram within ~5-15 min (GitHub cron can lag). Free on a public repo.
+name: fed
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: fed
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load state branch
+        run: |
+          git fetch -q origin bot-state && git worktree add -B bot-state state-wt FETCH_HEAD
+          mkdir -p state-wt/state
+      - run: pip install -q requests
+      - name: Check Fed
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python fed.py
+      - name: Save state
+        run: |
+          cd state-wt
+          git config user.name "fed-bot"; git config user.email "fed-bot@users.noreply.github.com"
+          git add state/fed.json
+          git commit -qm "fed $(date -u +%FT%TZ)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin bot-state && git push -q origin bot-state && exit 0; sleep 5; done
+          exit 1

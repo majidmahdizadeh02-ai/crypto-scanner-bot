@@ -8,6 +8,8 @@ One run = one pass (made for a free cron, e.g. GitHub Actions every hour):
   3. if a new 4h candle has closed: scan, publish at most MAX_SIGNALS_PER_DAY (2)
      per Tehran day (highest scores first), one open signal per coin
   4. once a day (after 19:00 Tehran) a short market-status message if no signal went out
+  5. every NEWS_EVERY_H (4) hours: important CoinDesk headlines (keyword filter)
+Long signals also carry a spot (no leverage) block. Fed news: fed.py, its own 5-min workflow.
 `python bot8.py --loop` runs the same pass every LOOP_MIN minutes (for Render).
 
 Data: Binance public spot API; api.binance.com first, data-api.binance.vision if
@@ -24,6 +26,7 @@ import json, math, os, sys, time, bisect, logging
 from datetime import datetime, timezone, timedelta
 import requests
 import strategy8 as S8
+import news
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
@@ -36,6 +39,8 @@ MAX_PER_DAY = int(os.getenv("MAX_SIGNALS_PER_DAY", "2"))
 MIN_VOL = float(os.getenv("MIN_VOLUME_USDT", "20000000"))
 TOP_N = int(os.getenv("TOP_N", "30"))
 STATE_FILE = os.getenv("STATE_FILE", "state/signals8.json")
+SPOT_MAX_PCT = float(os.getenv("SPOT_MAX_PCT", "50"))
+NEWS_EVERY_H = float(os.getenv("NEWS_EVERY_H", "4"))
 STATUS_HOUR = 19                       # Tehran hour after which the no-signal status may go out
 HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"]
 STABLE = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "EUR", "USD1", "RLUSD", "XUSD", "USDE", "PYUSD",
@@ -136,6 +141,18 @@ def tehran(ts, date=True):
     return f"{s} {fa(dd)} {JM[m - 1]} {fa(y)}" if date else s
 
 
+def spot_size(entry, sl):
+    """Spot buy sized for RISK_PCT, never more than SPOT_MAX_PCT (50%) of the account."""
+    risk_usd = ACCOUNT * RISK_PCT / 100
+    stop = abs(entry - sl) / entry
+    notional, cut = risk_usd / stop, False
+    cap = ACCOUNT * SPOT_MAX_PCT / 100
+    if notional > cap:
+        notional, cut = cap, True
+    return {"notional": notional, "qty": notional / entry, "risk_usd": notional * stop,
+            "risk_pct": notional * stop / ACCOUNT * 100, "cut": cut}
+
+
 def sizing(entry, sl):
     """Isolated position from ACCOUNT_SIZE and RISK_PCT: lowest leverage (<= 3x) that keeps
     margin <= MAX_MARGIN_PCT of the account; size is cut if even 3x cannot carry it."""
@@ -201,6 +218,16 @@ def message(s, bt):
         f"(سرمایهٔ {usd(ACCOUNT)} USDT، ریسک {usd(z['risk_usd'])} USDT = {fa(round(z['risk_pct'], 2))}٪"
         + ("؛ حجم به خاطر سقف مارجین کم شد)" if z["cut"] else ")"),
     ]
+    if g == 1:  # long setups are also published as a spot buy (no leverage)
+        q = spot_size(e, sl)
+        lines += ["",
+                  "— سیگنال اسپات (بدون اهرم) —",
+                  f"خرید لیمیت {coin} در {px(e)}",
+                  f"مقدار: {usd(q['notional'])} USDT (≈ {px(q['qty'])} {coin})",
+                  f"فروش ۵۰٪ در تارگت ۱: {px(t1)} | بقیه در تارگت ۲: {px(t2)}",
+                  f"حد ضرر: {px(sl)} (بعد از تارگت ۱ به قیمت خرید منتقل شود)",
+                  f"(ریسک {usd(q['risk_usd'])} USDT = {fa(round(q['risk_pct'], 2))}٪ سرمایه"
+                  + ("؛ حجم به خاطر سقف ۵۰٪ سرمایه کم شد)" if q["cut"] else ")")]
     return "\n".join(lines)
 
 
@@ -380,6 +407,26 @@ def status_message(st, now, info):
     st["status_day"] = today
 
 
+def news_step(st, now):
+    """Every NEWS_EVERY_H hours: important CoinDesk headlines not sent before."""
+    if now - st.get("last_news", 0) < NEWS_EVERY_H * 3600 - 600:
+        return
+    sent = st.setdefault("news_sent", [])
+    since = max(st.get("last_news", 0), now - 24 * 3600) if st.get("last_news") else now - NEWS_EVERY_H * 3600
+    items = [x for x in news.important(since) if x[2] not in sent]
+    st["last_news"] = now
+    if not items:
+        return
+    txt = news.important_text(items)
+    if DRY:
+        print("----- DRY RUN news -----\n" + txt)
+    else:
+        tg("sendMessage", chat_id=TARGET.get("id") or CHAT_ID, text=txt, parse_mode="HTML",
+           disable_web_page_preview=True)
+    sent.extend(x[2] for x in items)
+    del sent[:-300]
+
+
 def run_once(now=None):
     now = now or time.time()
     st = load_state()
@@ -389,6 +436,10 @@ def run_once(now=None):
     follow(st, now)
     info = scan(st, now)
     status_message(st, now, info)
+    try:
+        news_step(st, now)
+    except Exception as e:
+        log.error("news failed: %s", e)
     save_state(st)
     return info
 

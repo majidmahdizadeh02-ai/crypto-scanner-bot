@@ -43,4 +43,5 @@ jobs:
           git config user.name "scan8-bot"; git config user.email "scan8-bot@users.noreply.github.com"
           git add state/signals8.json
           git commit -qm "state $(date -u +%FT%TZ)" || exit 0
-          git push -q origin bot-state
+          for i in 1 2 3 4; do git pull -q --rebase origin bot-state && git push -q origin bot-state && exit 0; sleep 5; done
+          exit 1

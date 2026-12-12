@@ -66,3 +66,26 @@ def digest(now=None):
                  f"\n    🕒 {t} تهران" + (f" · {tag}" if tag else ""))
     L += ["", "منبع: CoinDesk (عنوان‌ها به زبان اصلی). این توصیه مالی نیست."]
     return "\n".join(L)
+
+
+KEYS = re.compile(r"\b(fed|fomc|powell|rate (cut|hike)|interest rate|cpi|inflation|jobs report|payrolls|"
+                  r"sec|etf|blackrock|regulat\w*|ban|lawsuit|court|trump|congress|senate|stablecoin|"
+                  r"hack\w*|exploit\w*|stolen|bankrupt\w*|liquidat\w*|crash\w*|plunge\w*|soar\w*|surge\w*|"
+                  r"record|all-time high|ath|halving|treasury|reserve|tariff\w*|binance|coinbase|tether|"
+                  r"microstrategy|strategy|saylor)\b", re.I)
+
+
+def important(since_ts, now=None):
+    """[(when, title, link, section)] published after since_ts whose title hits KEYS, max 6."""
+    hours = max(1, (datetime.now(timezone.utc).timestamp() - since_ts) / 3600 + 0.1)
+    return [x for x in fetch(hours=hours, now=now)
+            if x[0].timestamp() > since_ts and x[3] != "opinion" and KEYS.search(x[1])][:6]
+
+
+def important_text(items):
+    L = ["🚨 <b>اخبار مهم بازار کریپتو</b> (CoinDesk)", ""]
+    for when, title, link, sec in items:
+        t = when.astimezone(TEHRAN).strftime("%H:%M").translate(FA)
+        L.append(f"• <a href=\"{html.escape(link)}\">{html.escape(title, quote=False)}</a>  🕒 {t}")
+    L += ["", "عنوان‌ها به زبان اصلی. این توصیه مالی نیست."]
+    return "\n".join(L)
