@@ -1,10 +1,13 @@
 {
  "signals": [],
- "last_4h": 1797062400,
- "status_day": "",
- "update_offset": 949524171,
+ "last_4h": 1797091200,
+ "status_day": "2026-12-12",
+ "update_offset": 949524172,
  "next_id": 1,
  "channel_id": -1005915851064,
- "news_sent": [],
- "last_news": 1797057591.2205248
+ "news_sent": [
+  "https://www.coindesk.com/business/2026/12/12/bitcoin-staking-pioneer-babylon-sees-deposits-plunge-92-in-17-days-as-kraken-exits",
+  "https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits"
+ ],
+ "last_news": 1797104172.5753026
 }
