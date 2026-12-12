@@ -221,11 +221,14 @@ def tg(method, **kw):
         log.error("telegram %s failed: %s", method, e)
 
 
+TARGET = {}  # private channel id, set when the owner forwards a channel post to the bot
+
+
 def send(text, reply_to=None, chat=None):
     if DRY:
         print("----- DRY RUN (not sent) -----\n" + text + ("\n[reply to %s]" % reply_to if reply_to else ""))
         return None
-    kw = {"chat_id": chat or CHAT_ID, "text": text, "disable_web_page_preview": True}
+    kw = {"chat_id": chat or TARGET.get("id") or CHAT_ID, "text": text, "disable_web_page_preview": True}
     if reply_to:
         kw.update(reply_to_message_id=reply_to, allow_sending_without_reply=True)
     r = tg("sendMessage", **kw)
@@ -272,6 +275,18 @@ def handle_commands(st, now):
     for u in (r or {}).get("result", []):
         st["update_offset"] = u["update_id"] + 1
         m = u.get("message") or u.get("channel_post") or {}
+        cid = str(m.get("chat", {}).get("id", ""))
+        owner = cid == str(CHAT_ID)
+        # owner forwards any post from his private channel -> signals go there
+        fc = m.get("forward_from_chat") or (m.get("forward_origin") or {}).get("chat") or {}
+        if owner and fc.get("type") == "channel":
+            st["channel_id"] = fc["id"]
+            TARGET["id"] = fc["id"]
+            send("کانال ثبت شد ✅ از این به بعد سیگنال‌ها در کانال خصوصی ارسال می‌شود.", chat=CHAT_ID)
+            send("ربات سیگنال v8 به این کانال وصل شد ✅", chat=fc["id"])
+            continue
+        if not (owner or (st.get("channel_id") and cid == str(st["channel_id"]))):
+            continue  # private: ignore everyone else
         t = (m.get("text") or "").split("@")[0].strip()
         if t in ("/stats", "/start"):
             send(stats_text(st, now) if t == "/stats" else "ربات سیگنال v8 فعال است. /stats برای آمار.", chat=m["chat"]["id"])
@@ -368,6 +383,8 @@ def status_message(st, now, info):
 def run_once(now=None):
     now = now or time.time()
     st = load_state()
+    if st.get("channel_id"):
+        TARGET["id"] = st["channel_id"]
     handle_commands(st, now)
     follow(st, now)
     info = scan(st, now)
