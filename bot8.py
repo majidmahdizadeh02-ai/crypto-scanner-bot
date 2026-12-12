@@ -225,14 +225,17 @@ def message(s, bt):
         f"   اعتبار ورود تا: {tehran(s['t'] + S8.EXPIRY_4H * 14400)}",
         "   حداکثر نگهداری: ۵ روز بعد از ورود",
         sep,
-        "⚙️ <b>کپی برای KCEX (فیوچرز)</b>",
-        f"   مارجین: ایزوله  •  اهرم: {fa(z['lev'])}x",
-        f"   سفارش: لیمیت — {'Open Long' if g == 1 else 'Open Short'} در <code>{pxl(e)}</code>",
+        "⚙️ <b>فیوچرز — همهٔ صرافی‌ها</b>",
+        "   Binance • Bybit • OKX • MEXC • KCEX • Bitget",
+        f"   جفت‌ارز: <code>{coin}USDT</code> (پرپچوال)",
+        f"   مارجین: ایزوله (Isolated)  •  اهرم: {fa(z['lev'])}x",
+        f"   سفارش: لیمیت — {'Open Long / خرید' if g == 1 else 'Open Short / فروش'} در <code>{pxl(e)}</code>",
         f"   مقدار: {usd(z['notional'])} USDT (≈ {px(z['qty'])} {coin})",
         f"   مارجین لازم: {usd(z['margin'])} USDT",
         f"   TP: <code>{pxl(t1)}</code>  •  SL: <code>{pxl(sl)}</code>",
         f"   ریسک: {usd(z['risk_usd'])} USDT = {fa(round(z['risk_pct'], 2))}٪ از {usd(ACCOUNT)} USDT"
         + (" (حجم به خاطر سقف مارجین کم شد)" if z["cut"] else ""),
+        "   ℹ️ قیمت‌ها بر اساس بایننس است؛ در صرافی‌های دیگر ممکن است کمی فرق کند. اگر فاصلهٔ قیمت زیاد بود، وارد نشوید.",
     ]
     if g == 1:  # long setups are also published as a spot buy (no leverage)
         q = spot_size(e, sl)
