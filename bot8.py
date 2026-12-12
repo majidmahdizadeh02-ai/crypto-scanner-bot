@@ -22,7 +22,7 @@ Environment (set as secrets, never in code):
   MAX_MARGIN_PCT (default 25), MAX_SIGNALS_PER_DAY (default 2), MIN_VOLUME_USDT (default 20000000)
   TOP_N (default 30), STATE_FILE (default state/signals8.json), DRY_RUN=1 to never send
 """
-import json, math, os, sys, time, bisect, logging
+import html, json, math, os, sys, time, bisect, logging
 from datetime import datetime, timezone, timedelta
 import requests
 import strategy8 as S8
@@ -182,52 +182,68 @@ def reasons(s):
     return l1, l2
 
 
+LAT = str.maketrans("۰۱۲۳۴۵۶۷۸۹٫٬", "0123456789.,")
+
+
 def message(s, bt):
     g, e, sl, t1, t2 = s["g"], s["entry"], s["sl"], s["tp1"], s["tp2"]
     coin = s["sym"][:-4]
-    side = "خرید (لانگ) — اسپات یا فیوچرز" if g == 1 else "فروش (شورت) — فقط فیوچرز"
+    side = "اسپات یا فیوچرز" if g == 1 else "فقط فیوچرز"
     pct = lambda x: fa(f"{abs(x - e) / e * 100:.2f}") + "٪"
     zlo, zhi = s["zone"]
     b = bt.get(s["setup"], {})
     r1, r2 = reasons(s)
     z = sizing(e, sl)
     rr1, rr2 = fa(f"{s['rr1']:.1f}"), fa(f"{s['rr2']:.1f}")
+    pxl = lambda v: px(v).translate(LAT)
+    E = lambda x: html.escape(str(x), quote=False)
+    head = "🟢 <b>سیگنال خرید (LONG)</b>" if g == 1 else "🔴 <b>سیگنال فروش (SHORT)</b>"
+    sep = "━━━━━━━━━━━━━━"
     lines = [
-        f"{coin}/USDT | {side} | امتیاز {fa(s['score'])}/۱۰۰",
-        f"ناحیهٔ ورود: {px(zlo)} تا {px(zhi)}",
-        f"حد ضرر: {px(sl)} ({pct(sl)})",
-        f"تارگت ۱: {px(t1)} ({pct(t1)}) | تارگت ۲: {px(t2)} ({pct(t2)})",
-        f"ریسک به ریوارد: ۱ به {rr1} (تارگت ۱) / ۱ به {rr2} (تارگت ۲) | اهرم حداکثر ۳x، ریسک {fa(f'{RISK_PCT:g}')}٪ سرمایه",
-        f"وین‌ریت بک‌تست این ستاپ: {fa(b.get('win', 0))}٪ ({fa(b.get('n', 0))} معامله، ۳۰٪ آخر داده)",
-        f"علت: {r1}",
-        r2,
-        f"اعتبار ورود تا: {tehran(s['t'] + S8.EXPIRY_4H * 14400)} / حداکثر نگهداری: ۵ روز (۳۰ کندل 4h) بعد از ورود",
-        f"زمان: {tehran(s['t'])} به وقت تهران",
-        "«توصیهٔ مالی قطعی نیست»",
+        f"{head}  |  <b>#{coin}/USDT</b>",
+        f"⭐️ امتیاز: <b>{fa(s['score'])}/۱۰۰</b>   •   {E(side)}",
+        sep,
+        "📍 <b>ورود</b>",
+        f"   ناحیه: <code>{pxl(zlo)}</code> تا <code>{pxl(zhi)}</code>",
+        f"   قیمت لیمیت: <code>{pxl(e)}</code>",
         "",
-        "— کپی برای KCEX (فیوچرز) —",
-        "حالت مارجین: ایزوله (Isolated)",
-        f"اهرم: {fa(z['lev'])}x",
-        f"نوع سفارش: لیمیت (Limit) — {'Open Long / خرید' if g == 1 else 'Open Short / فروش'}",
-        f"قیمت: {px(e)}",
-        f"مقدار: {usd(z['notional'])} USDT (≈ {px(z['qty'])} {coin})",
-        f"مارجین: {usd(z['margin'])} USDT",
-        f"TP (تارگت ۱، برای ۵۰٪ حجم): {px(t1)}",
-        f"SL: {px(sl)}",
-        f"بعد از تارگت ۱: نصف پوزیشن بسته شود و SL به قیمت ورود ({px(e)}) منتقل شود؛ نیمهٔ دوم تا تارگت ۲ ({px(t2)}).",
-        f"(سرمایهٔ {usd(ACCOUNT)} USDT، ریسک {usd(z['risk_usd'])} USDT = {fa(round(z['risk_pct'], 2))}٪"
-        + ("؛ حجم به خاطر سقف مارجین کم شد)" if z["cut"] else ")"),
+        "🎯 <b>تارگت‌ها</b>",
+        f"   تارگت ۱ (۵۰٪ حجم): <code>{pxl(t1)}</code>  ({pct(t1)})  —  R:R ۱:{rr1}",
+        f"   تارگت ۲ (بقیه): <code>{pxl(t2)}</code>  ({pct(t2)})  —  R:R ۱:{rr2}",
+        "",
+        "🛑 <b>حد ضرر</b>",
+        f"   <code>{pxl(sl)}</code>  ({pct(sl)})",
+        f"   بعد از تارگت ۱، حد ضرر به نقطهٔ ورود (<code>{pxl(e)}</code>) منتقل شود.",
+        sep,
+        "📊 <b>تحلیل</b>",
+        f"   • {E(r1)}",
+    ] + ([f"   • {E(r2)}"] if r2 else []) + [
+        f"   • وین‌ریت بک‌تست این ستاپ: {fa(b.get('win', 0))}٪ ({fa(b.get('n', 0))} معامله)",
+        "",
+        "⏳ <b>زمان</b>",
+        f"   صدور: {tehran(s['t'])} (تهران)",
+        f"   اعتبار ورود تا: {tehran(s['t'] + S8.EXPIRY_4H * 14400)}",
+        "   حداکثر نگهداری: ۵ روز بعد از ورود",
+        sep,
+        "⚙️ <b>کپی برای KCEX (فیوچرز)</b>",
+        f"   مارجین: ایزوله  •  اهرم: {fa(z['lev'])}x",
+        f"   سفارش: لیمیت — {'Open Long' if g == 1 else 'Open Short'} در <code>{pxl(e)}</code>",
+        f"   مقدار: {usd(z['notional'])} USDT (≈ {px(z['qty'])} {coin})",
+        f"   مارجین لازم: {usd(z['margin'])} USDT",
+        f"   TP: <code>{pxl(t1)}</code>  •  SL: <code>{pxl(sl)}</code>",
+        f"   ریسک: {usd(z['risk_usd'])} USDT = {fa(round(z['risk_pct'], 2))}٪ از {usd(ACCOUNT)} USDT"
+        + (" (حجم به خاطر سقف مارجین کم شد)" if z["cut"] else ""),
     ]
     if g == 1:  # long setups are also published as a spot buy (no leverage)
         q = spot_size(e, sl)
         lines += ["",
-                  "— سیگنال اسپات (بدون اهرم) —",
-                  f"خرید لیمیت {coin} در {px(e)}",
-                  f"مقدار: {usd(q['notional'])} USDT (≈ {px(q['qty'])} {coin})",
-                  f"فروش ۵۰٪ در تارگت ۱: {px(t1)} | بقیه در تارگت ۲: {px(t2)}",
-                  f"حد ضرر: {px(sl)} (بعد از تارگت ۱ به قیمت خرید منتقل شود)",
-                  f"(ریسک {usd(q['risk_usd'])} USDT = {fa(round(q['risk_pct'], 2))}٪ سرمایه"
-                  + ("؛ حجم به خاطر سقف ۵۰٪ سرمایه کم شد)" if q["cut"] else ")")]
+                  "💰 <b>نسخهٔ اسپات (بدون اهرم)</b>",
+                  f"   خرید لیمیت {coin} در <code>{pxl(e)}</code>",
+                  f"   مقدار: {usd(q['notional'])} USDT (≈ {px(q['qty'])} {coin})",
+                  f"   فروش ۵۰٪ در <code>{pxl(t1)}</code>  •  بقیه در <code>{pxl(t2)}</code>",
+                  f"   حد ضرر: <code>{pxl(sl)}</code>  •  ریسک {usd(q['risk_usd'])} USDT"
+                  + (" (حجم به خاطر سقف ۵۰٪ سرمایه کم شد)" if q["cut"] else "")]
+    lines += [sep, "⚠️ <i>توصیهٔ مالی قطعی نیست؛ مدیریت ریسک با خودتان.</i>"]
     return "\n".join(lines)
 
 
@@ -251,11 +267,13 @@ def tg(method, **kw):
 TARGET = {}  # private channel id, set when the owner forwards a channel post to the bot
 
 
-def send(text, reply_to=None, chat=None):
+def send(text, reply_to=None, chat=None, html_mode=False):
     if DRY:
         print("----- DRY RUN (not sent) -----\n" + text + ("\n[reply to %s]" % reply_to if reply_to else ""))
         return None
     kw = {"chat_id": chat or TARGET.get("id") or CHAT_ID, "text": text, "disable_web_page_preview": True}
+    if html_mode:
+        kw["parse_mode"] = "HTML"
     if reply_to:
         kw.update(reply_to_message_id=reply_to, allow_sending_without_reply=True)
     r = tg("sendMessage", **kw)
@@ -334,10 +352,10 @@ def follow(st, now):
             if key in seen:
                 continue
             seen.append(key)
-            txt = f"{s['sym'][:-4]} — {EVENT_FA.get(name, name)} ({px(p)})\nشناسه: #{fa(s['id'])} | {tehran(h['time'][j] + 3600)}"
+            txt = f"🔔 <b>#{s['sym'][:-4]}</b> — {EVENT_FA.get(name, name)}\nقیمت: <code>{px(p).translate(LAT)}</code>\nشناسه: #{fa(s['id'])}  •  {tehran(h['time'][j] + 3600)}"
             if name in ("SL", "BE", "TP2", "TIME"):
-                txt += "\nنتیجه: " + fa(f"{sim['R']:+.2f}") + "R"
-            send(txt, reply_to=s.get("msg_id"))
+                txt += "\nنتیجه: <b>" + fa(f"{sim['R']:+.2f}") + "R</b>"
+            send(txt, reply_to=s.get("msg_id"), html_mode=True)
         s["status"] = sim["status"]
         if s["status"] not in ("PENDING", "OPEN"):
             s["R"] = sim["R"]; s["closed_at"] = h["time"][sim["events"][-1][0]] + 3600
@@ -380,8 +398,8 @@ def scan(st, now):
         keep = {k: c[k] for k in ("id", "sym", "side", "g", "setup", "t", "score", "entry", "zone", "sl", "tp1", "tp2",
                                   "risk", "rr1", "rr2", "regime_full", "f", "adx", "rsi4", "vol_x")}
         keep["zone"] = list(keep["zone"])
-        txt = message(c, bt) + f"\nشناسه: #{fa(c['id'])}"
-        keep["msg_id"] = send(txt)
+        txt = message(c, bt) + f"\n🆔 شناسه: #{fa(c['id'])}"
+        keep["msg_id"] = send(txt, html_mode=True)
         keep["status"] = "PENDING"
         st["signals"].append(keep)
         log.info("SIGNAL_JSON %s", json.dumps(keep, ensure_ascii=False))
