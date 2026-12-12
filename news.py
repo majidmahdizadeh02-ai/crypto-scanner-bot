@@ -88,9 +88,11 @@ def important(since_ts, now=None):
 
 
 def important_text(items):
+    from fa_tr import to_fa
     L = ["🚨 <b>اخبار مهم بازار کریپتو</b> (CoinDesk)", ""]
     for when, title, link, sec in items:
         t = when.astimezone(TEHRAN).strftime("%H:%M").translate(FA)
-        L.append(f"• <a href=\"{html.escape(link)}\">{html.escape(title, quote=False)}</a>  🕒 {t}")
-    L += ["", "عنوان‌ها به زبان اصلی. این توصیه مالی نیست."]
+        fa = to_fa(title)
+        L.append(f"• <a href=\"{html.escape(link)}\">{html.escape(fa, quote=False)}</a>  🕒 {t}")
+    L += ["", "ترجمهٔ خودکار؛ برای متن کامل روی هر خبر بزنید. این توصیه مالی نیست."]
     return "\n".join(L)

@@ -43,7 +43,7 @@ jobs:
               for i in 1 2 3 4; do git pull -q --rebase origin bot-state && git push -q origin bot-state && exit 0; sleep 5; done
               echo "state push failed" ) || true
           }
-          refresh() { ( cd state-wt && git pull -q --rebase origin bot-state ) || true; }
+          refresh() { git pull -q --ff-only origin main || true; ( cd state-wt && git pull -q --rebase origin bot-state ) || true; }
           end=$(( $(date +%s) + 345*60 ))
           last_scan_hour=""
           while [ "$(date +%s)" -lt "$end" ]; do

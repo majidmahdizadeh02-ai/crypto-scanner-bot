@@ -34,6 +34,9 @@ def items():
     return out
 
 
+from fa_tr import to_fa
+
+
 def main():
     try:
         st = json.load(open(STATE))
@@ -50,7 +53,7 @@ def main():
         if first or not TOKEN:
             continue
         t = when.astimezone(TEHRAN).strftime("%Y-%m-%d %H:%M").translate(FA) if when else ""
-        txt = (f"🏛 <b>فوری — فدرال رزرو آمریکا</b>\n\n<a href=\"{html.escape(link)}\">{html.escape(title, quote=False)}</a>"
+        txt = (f"🏛 <b>فوری — فدرال رزرو آمریکا</b>\n\n<a href=\"{html.escape(link)}\">{html.escape(to_fa(title), quote=False)}</a>"
                + (f"\n🕒 {t} تهران" if t else "") + "\n\nخبرهای فدرال رزرو می‌تونه بازار کریپتو رو سریع جابه‌جا کنه؛ مراقب ریسک باشید.")
         for c in {str(x) for x in (chan, CHAT_ID) if x}:
             requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage", timeout=20,
