@@ -189,8 +189,9 @@ def on_message(db, m):
             phone = m["contact"]["phone_number"] if m.get("contact") else text
             return finish_booking(db, chat, m["from"], phone)
     if text in ("/start", "منو", "/menu"):
-        db["draft"].pop(uid, None)
-        call("sendMessage", chat_id=chat, text="✅", reply_markup={"remove_keyboard": True})
+        if (db["draft"].pop(uid, None) or {}).get("step") == "phone":
+            r = call("sendMessage", chat_id=chat, text="…", reply_markup={"remove_keyboard": True})
+            if r: call("deleteMessage", chat_id=chat, message_id=r["message_id"])
         return home(chat, m["from"].get("first_name", ""))
     if text == "/today" and (uid == OWNER or DEMO):
         return send(chat, today_list(db) or "امروز نوبتی ثبت نشده.")
@@ -329,6 +330,10 @@ def main():
     db = load()
     stop = time.time() + int(os.getenv("RUN_MINUTES", "0")) * 60
     call("setMyCommands", commands=[{"command": "start", "description": "منوی اصلی"}])
+    call("setMyName", name=SALON["name"])
+    call("setMyShortDescription", short_description=f"نوبت‌دهی آنلاین {SALON['name']} — ۲۴ ساعته، بدون تماس تلفنی")
+    call("setMyDescription", description=(f"🌸 {SALON['name']}\n\n📅 رزرو نوبت در چند ثانیه\n💇 خدمات و قیمت‌ها\n"
+                                          "⏰ یادآوری یک روز قبل از نوبت\n\nبرای شروع دکمهٔ «شروع» را بزنید."))
     last_rem = 0
     while not int(os.getenv("RUN_MINUTES", "0")) or time.time() < stop:
         ups = call("getUpdates", offset=db["offset"], timeout=50, allowed_updates=["message", "callback_query"]) or []
