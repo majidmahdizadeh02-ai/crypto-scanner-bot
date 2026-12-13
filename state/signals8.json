@@ -1,13 +1,52 @@
 {
- "signals": [],
- "last_4h": 1797148800,
+ "signals": [
+  {
+   "id": 1,
+   "sym": "BTCUSDT",
+   "side": "SHORT",
+   "g": -1,
+   "setup": "sweep",
+   "t": 1797163200,
+   "score": 72,
+   "entry": 47682.11,
+   "zone": [
+    47682.11,
+    47923.32826989075
+   ],
+   "sl": 48839.95769547559,
+   "tp1": 46191.05,
+   "tp2": 44787.490761311026,
+   "risk": 1157.8476954755897,
+   "rr1": 1.2877859547732138,
+   "rr2": 2.5,
+   "regime_full": true,
+   "f": {
+    "ema_stack": true,
+    "macd": false,
+    "rsi4": true,
+    "st": false,
+    "ichi": false,
+    "vol": false,
+    "fib_gz": false,
+    "rsi1h_reb": true,
+    "adx25": false,
+    "utbot": true
+   },
+   "adx": 13.161354469806952,
+   "rsi4": 49.26411830218739,
+   "vol_x": 0.7449097138679115,
+   "msg_id": 11,
+   "status": "PENDING"
+  }
+ ],
+ "last_4h": 1797163200,
  "status_day": "2026-12-12",
  "update_offset": 949524172,
- "next_id": 1,
+ "next_id": 2,
  "channel_id": -1005915851064,
  "news_sent": [
   "https://www.coindesk.com/business/2026/12/12/bitcoin-staking-pioneer-babylon-sees-deposits-plunge-92-in-17-days-as-kraken-exits",
   "https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits"
  ],
- "last_news": 1797149401.1787922
+ "last_news": 1797163801.389581
 }
