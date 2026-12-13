@@ -19,7 +19,7 @@ Closed candles only.
 Environment (set as secrets, never in code):
   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   required to send (otherwise dry run: printed)
   ACCOUNT_SIZE (USDT, default 1000), RISK_PCT (default 1), MAX_LEVERAGE (default 3, never above 3)
-  MAX_MARGIN_PCT (default 25), MAX_SIGNALS_PER_DAY (default 2), MIN_VOLUME_USDT (default 20000000)
+  MAX_MARGIN_PCT (default 25), MAX_SIGNALS_PER_DAY (default 2), MIN_VOLUME_USDT (default 10000000)
   TOP_N (default 30), STATE_FILE (default state/signals8.json), DRY_RUN=1 to never send
 """
 import html, json, math, os, sys, time, bisect, logging
@@ -36,7 +36,7 @@ RISK_PCT = float(os.getenv("RISK_PCT", "1"))
 MAX_LEV = min(3, int(os.getenv("MAX_LEVERAGE", "3")))
 MAX_MARGIN_PCT = float(os.getenv("MAX_MARGIN_PCT", "25"))
 MAX_PER_DAY = int(os.getenv("MAX_SIGNALS_PER_DAY", "2"))
-MIN_VOL = float(os.getenv("MIN_VOLUME_USDT", "20000000"))
+MIN_VOL = float(os.getenv("MIN_VOLUME_USDT", "10000000"))
 TOP_N = int(os.getenv("TOP_N", "30"))
 STATE_FILE = os.getenv("STATE_FILE", "state/signals8.json")
 SPOT_MAX_PCT = float(os.getenv("SPOT_MAX_PCT", "50"))
@@ -44,7 +44,7 @@ NEWS_EVERY_H = float(os.getenv("NEWS_EVERY_H", "4"))
 STATUS_HOUR = 19                       # Tehran hour after which the no-signal status may go out
 HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"]
 STABLE = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "EUR", "USD1", "RLUSD", "XUSD", "USDE", "PYUSD",
-          "AEUR", "EURI", "BFUSD", "U", "USDS", "PAXG", "XAUT", "WBTC", "WBETH", "EURC"}
+          "AEUR", "EURI", "BFUSD", "U", "USDS", "RWUSD", "USDG", "PAXG", "XAUT", "WBTC", "WBETH", "EURC"}
 TEHRAN = timezone(timedelta(hours=3, minutes=30))
 IV = {"1h": 3600, "4h": 14400, "1d": 86400}
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
