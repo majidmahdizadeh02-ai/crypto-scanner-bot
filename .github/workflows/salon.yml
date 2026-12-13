@@ -1,0 +1,52 @@
+name: salon-demo
+# Demo booking bot for beauty salons (Majid Studio). Loops ~5h45m then dispatches itself.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+concurrency:
+  group: salon-demo
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load state
+        run: |
+          git fetch origin salon-state || true
+          if git rev-parse -q --verify origin/salon-state >/dev/null; then git worktree add -B salon-state st origin/salon-state; else git worktree add --orphan -b salon-state st; fi
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q requests
+      - name: Bot
+        env:
+          BOT_TOKEN: ${{ secrets.SALON_BOT_TOKEN }}
+          OWNER_CHAT_ID: ${{ vars.SALON_OWNER_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DATA_FILE: st/salon.json
+          DEMO: "1"
+          RUN_MINUTES: "340"
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then echo "no SALON_BOT_TOKEN yet"; exit 0; fi
+          python salon-demo/salon_bot.py &
+          pid=$!
+          while kill -0 $pid 2>/dev/null; do
+            sleep 300
+            ( cd st && git add -A && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm state && \
+              git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:salon-state ) || true
+          done
+          ( cd st && git add -A && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm state && \
+            git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:salon-state ) || true
+      - name: Next run
+        if: always()
+        env:
+          HAS: ${{ secrets.SALON_BOT_TOKEN != '' }}
+        run: |
+          [ "$HAS" = "true" ] || exit 0
+          curl -s -X POST -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/salon.yml/dispatches" -d '{"ref":"main"}'
