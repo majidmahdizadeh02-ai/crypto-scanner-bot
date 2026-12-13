@@ -13,30 +13,33 @@ Edit SALON below for a real client.
 """
 import json, os, time, logging, html
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import requests
 
 SALON = {
-    "name": "سالن زیبایی رز (نمونه)",
-    "address": "تهران، خیابان ولیعصر، نرسیده به پارک ساعی، پلاک ۱۲۳",
-    "phone": "021-00000000",
+    "name": "Rose Beauty Salon (Demo)",
+    "address": "123 High Street, London W1",
+    "phone": "+44 20 0000 0000",
     "instagram": "@rose_salon_demo",
-    "open": "10:00", "close": "20:00", "closed_weekday": 4,   # Friday (Mon=0)
+    "currency": "$",
+    "tz": "Europe/London",
+    "open": "09:00", "close": "19:00", "closed_weekday": 6,   # Sunday (Mon=0)
     "services": [
-        {"id": "hair", "name": "کوتاهی مو", "price": 350, "min": 45},
-        {"id": "color", "name": "رنگ مو", "price": 1800, "min": 120},
-        {"id": "brow", "name": "اصلاح ابرو", "price": 150, "min": 30},
-        {"id": "nail", "name": "کاشت ناخن", "price": 900, "min": 90},
-        {"id": "makeup", "name": "میکاپ", "price": 2500, "min": 90},
+        {"id": "hair", "name": "Haircut & Style", "price": 45, "min": 45},
+        {"id": "color", "name": "Hair Colour", "price": 120, "min": 120},
+        {"id": "brow", "name": "Brow Shaping", "price": 20, "min": 30},
+        {"id": "nail", "name": "Gel Nails", "price": 55, "min": 90},
+        {"id": "makeup", "name": "Make-up", "price": 80, "min": 90},
     ],
     "staff": [
-        {"id": "sara", "name": "سارا", "about": "رنگ و لایت، ۸ سال سابقه", "services": ["hair", "color"]},
-        {"id": "neda", "name": "ندا", "about": "ناخن و ابرو", "services": ["brow", "nail"]},
-        {"id": "mina", "name": "مینا", "about": "میکاپ عروس و کوتاهی", "services": ["hair", "makeup", "brow"]},
+        {"id": "sara", "name": "Sarah", "about": "colour & highlights, 8 years", "services": ["hair", "color"]},
+        {"id": "neda", "name": "Nina", "about": "nails & brows", "services": ["brow", "nail"]},
+        {"id": "mina", "name": "Mia", "about": "bridal make-up & cuts", "services": ["hair", "makeup", "brow"]},
     ],
 }
-TEHRAN = timezone(timedelta(hours=3, minutes=30))
-FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
-WD = ["دوشنبه", "سه‌شنبه", "چهارشنبه", "پنج‌شنبه", "جمعه", "شنبه", "یکشنبه"]
+TZ = ZoneInfo(SALON["tz"])
+WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+WDL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 STEP = 30  # minutes between start times
 
 TOKEN = os.environ["BOT_TOKEN"]
@@ -49,11 +52,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("salon")
 
 
-def fa(x): return str(x).translate(FA)
-def toman(k): return fa(f"{k * 1000:,}").replace(",", "٬") + " تومان"
+def fa(x): return str(x)
+def toman(k): return f"{SALON['currency']}{k:,}"
 def svc(i): return next(s for s in SALON["services"] if s["id"] == i)
 def stf(i): return next(s for s in SALON["staff"] if s["id"] == i)
-def now(): return datetime.now(TEHRAN)
+def now(): return datetime.now(TZ)
 
 
 # ---------------- storage ----------------
@@ -98,9 +101,9 @@ def edit(chat, mid, text, kb=None):
 def b(t, d): return {"text": t, "callback_data": d}
 
 
-MAIN = [[b("📅 رزرو نوبت", "book")], [b("💇 خدمات و قیمت‌ها", "svc"), b("👩‍🎨 آرایشگرها", "staff")],
-        [b("🗓 نوبت‌های من", "mine"), b("📍 آدرس و ساعت کاری", "info")]]
-BACK = [[b("🏠 منوی اصلی", "home")]]
+MAIN = [[b("📅 Book an appointment", "book")], [b("💇 Services & prices", "svc"), b("👩‍🎨 Our stylists", "staff")],
+        [b("🗓 My bookings", "mine"), b("📍 Location & hours", "info")]]
+BACK = [[b("🏠 Main menu", "home")]]
 
 
 # ---------------- availability ----------------
@@ -130,33 +133,15 @@ def free_slots(db, staff, service, day):
     return out
 
 
-def jalali(d):
-    gy, gm, gd = d.year, d.month, d.day
-    g = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
-    gy2 = gy + 1 if gm > 2 else gy
-    days_ = 355666 + 365 * gy + (gy2 + 3) // 4 - (gy2 + 99) // 100 + (gy2 + 399) // 400 + gd + g[gm - 1]
-    jy = -1595 + 33 * (days_ // 12053); days_ %= 12053
-    jy += 4 * (days_ // 1461); days_ %= 1461
-    if days_ > 365:
-        jy += (days_ - 1) // 365; days_ = (days_ - 1) % 365
-    jm = 1 + days_ // 31 if days_ < 186 else 7 + (days_ - 186) // 30
-    jd = 1 + (days_ % 31 if days_ < 186 else (days_ - 186) % 30)
-    return jy, jm, jd
-
-
-JM = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
-
-
 def day_label(iso):
     d = datetime.fromisoformat(iso).date()
-    rel = {0: "امروز", 1: "فردا"}.get((d - now().date()).days)
-    _, jm, jd = jalali(d)
-    return (rel + " " if rel else "") + WD[d.weekday()] + " " + fa(jd) + " " + JM[jm - 1]
+    rel = {0: "Today", 1: "Tomorrow"}.get((d - now().date()).days)
+    return (rel + ", " if rel else "") + WD[d.weekday()] + " " + d.strftime("%d %b").lstrip("0")
 
 
 def bk_text(x):
     return (f"💇 {svc(x['service'])['name']} — {stf(x['staff'])['name']}\n"
-            f"🗓 {day_label(x['day'])} ساعت {fa(x['time'])}\n💰 {toman(svc(x['service'])['price'])}")
+            f"🗓 {day_label(x['day'])} at {fa(x['time'])}\n💰 {toman(svc(x['service'])['price'])}")
 
 
 # ---------------- AI answers ----------------
@@ -164,11 +149,12 @@ def ai_answer(q):
     if not GEMINI:
         return None
     info = json.dumps(SALON, ensure_ascii=False)
-    prompt = ("تو منشی مؤدب و کوتاه‌گوی این سالن زیبایی هستی. فقط با این اطلاعات به فارسی جواب بده، "
-              "قیمت‌ها به هزار تومان است. اگر جواب را نمی‌دانی بگو با شمارهٔ سالن تماس بگیرند. "
-              f"برای رزرو بگو دکمهٔ «رزرو نوبت» را بزنند.\nاطلاعات: {info}\nسؤال مشتری: {q}")
+    prompt = ("You are the friendly, concise receptionist of this beauty salon. Answer only from the info below, "
+              "in the customer's language (English by default), in 1-3 short sentences, plain text. "
+              "If you don't know, ask them to call the salon. To book, tell them to tap 'Book an appointment'.\n"
+              f"Salon info: {info}\nCustomer: {q}")
     try:
-        r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
                           params={"key": GEMINI}, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30).json()
         return r["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception as e:
@@ -177,8 +163,8 @@ def ai_answer(q):
 
 # ---------------- handlers ----------------
 def home(chat, name=""):
-    send(chat, f"سلام{(' ' + html.escape(name)) if name else ''} 🌸\nبه <b>{SALON['name']}</b> خوش اومدی.\n"
-               "از منوی زیر نوبت بگیر، یا سؤالت رو همین‌جا بنویس.", MAIN)
+    send(chat, f"Hi{(' ' + html.escape(name)) if name else ''} 🌸\nWelcome to <b>{SALON['name']}</b>.\n"
+               "Book in a few taps below, or just type your question.", MAIN)
 
 
 def on_message(db, m):
@@ -188,27 +174,27 @@ def on_message(db, m):
         if dr and dr.get("step") == "phone":
             phone = m["contact"]["phone_number"] if m.get("contact") else text
             return finish_booking(db, chat, m["from"], phone)
-    if text in ("/start", "منو", "/menu"):
+    if text in ("/start", "menu", "Menu", "/menu"):
         if (db["draft"].pop(uid, None) or {}).get("step") == "phone":
             r = call("sendMessage", chat_id=chat, text="…", reply_markup={"remove_keyboard": True})
             if r: call("deleteMessage", chat_id=chat, message_id=r["message_id"])
         return home(chat, m["from"].get("first_name", ""))
     if text == "/today" and (uid == OWNER or DEMO):
-        return send(chat, today_list(db) or "امروز نوبتی ثبت نشده.")
+        return send(chat, today_list(db) or "No bookings for today.")
     if text == "/id":
         return send(chat, f"<code>{chat}</code>")
     if text:
         call("sendChatAction", chat_id=chat, action="typing")
         a = ai_answer(text)
-        send(chat, html.escape(a) if a else f"سؤالت رسید 🙏 برای جواب سریع با {fa(SALON['phone'])} تماس بگیر یا از منو استفاده کن.",
-             [[b("📅 رزرو نوبت", "book"), b("🏠 منو", "home")]])
+        send(chat, html.escape(a) if a else f"Thanks for your message 🙏 For a quick answer call {SALON['phone']}, or use the menu.",
+             [[b("📅 Book an appointment", "book"), b("🏠 Menu", "home")]])
 
 
 def today_list(db):
     t = now().date().isoformat()
     xs = sorted((x for x in db["bookings"] if x["day"] == t and x["status"] in ("pending", "ok")), key=lambda x: x["time"])
     if not xs: return ""
-    return "📋 <b>نوبت‌های امروز</b>\n\n" + "\n".join(
+    return "📋 <b>Today's bookings</b>\n\n" + "\n".join(
         f"{fa(x['time'])} | {svc(x['service'])['name']} | {stf(x['staff'])['name']} | {html.escape(x['name'])} {fa(x['phone'])}"
         + (" ⏳" if x["status"] == "pending" else " ✅") for x in xs)
 
@@ -219,65 +205,65 @@ def on_callback(db, q):
     dr = db["draft"].setdefault(uid, {})
     if d == "home":
         db["draft"].pop(uid, None)
-        return edit(chat, mid, f"<b>{SALON['name']}</b>\nچه کاری برات انجام بدم؟", MAIN)
+        return edit(chat, mid, f"<b>{SALON['name']}</b>\nHow can we help?", MAIN)
     if d == "svc":
-        t = "💇 <b>خدمات و قیمت‌ها</b>\n\n" + "\n".join(
-            f"• {s['name']}: {toman(s['price'])} ({fa(s['min'])} دقیقه)" for s in SALON["services"])
-        return edit(chat, mid, t, [[b("📅 رزرو نوبت", "book")]] + BACK)
+        t = "💇 <b>Services & prices</b>\n\n" + "\n".join(
+            f"• {s['name']}: {toman(s['price'])} ({s['min']} min)" for s in SALON["services"])
+        return edit(chat, mid, t, [[b("📅 Book an appointment", "book")]] + BACK)
     if d == "staff":
-        t = "👩‍🎨 <b>آرایشگرها</b>\n\n" + "\n".join(
-            f"• <b>{s['name']}</b>: {s['about']}" for s in SALON["staff"]) + f"\n\nنمونه‌کارها در اینستاگرام {SALON['instagram']}"
-        return edit(chat, mid, t, [[b("📅 رزرو نوبت", "book")]] + BACK)
+        t = "👩‍🎨 <b>Our stylists</b>\n\n" + "\n".join(
+            f"• <b>{s['name']}</b>: {s['about']}" for s in SALON["staff"]) + f"\n\nSee their work on Instagram {SALON['instagram']}"
+        return edit(chat, mid, t, [[b("📅 Book an appointment", "book")]] + BACK)
     if d == "info":
-        cl = WD[SALON["closed_weekday"]]
-        t = (f"📍 {SALON['address']}\n☎️ {fa(SALON['phone'])}\n🕙 هر روز {fa(SALON['open'])} تا {fa(SALON['close'])}، "
-             f"{cl}ها تعطیل\n📸 {SALON['instagram']}")
+        cl = WDL[SALON["closed_weekday"]]
+        t = (f"📍 {SALON['address']}\n☎️ {SALON['phone']}\n🕙 {SALON['open']}–{SALON['close']} daily, "
+             f"closed on {cl}s\n📸 {SALON['instagram']}")
         return edit(chat, mid, t, BACK)
     if d == "mine":
         xs = [x for x in db["bookings"] if x["user"] == uid and x["status"] in ("pending", "ok") and x["day"] >= now().date().isoformat()]
         if not xs:
-            return edit(chat, mid, "نوبت فعالی نداری.", [[b("📅 رزرو نوبت", "book")]] + BACK)
-        t = "🗓 <b>نوبت‌های من</b>\n\n" + "\n\n".join(
-            f"#{fa(x['id'])} {'✅ تأیید شده' if x['status'] == 'ok' else '⏳ منتظر تأیید'}\n" + bk_text(x) for x in xs)
-        return edit(chat, mid, t, [[b(f"❌ لغو #{fa(x['id'])}", f"cx:{x['id']}")] for x in xs] + BACK)
+            return edit(chat, mid, "You have no upcoming bookings.", [[b("📅 Book an appointment", "book")]] + BACK)
+        t = "🗓 <b>My bookings</b>\n\n" + "\n\n".join(
+            f"#{fa(x['id'])} {'✅ Confirmed' if x['status'] == 'ok' else '⏳ Awaiting confirmation'}\n" + bk_text(x) for x in xs)
+        return edit(chat, mid, t, [[b(f"❌ Cancel #{x['id']}", f"cx:{x['id']}")] for x in xs] + BACK)
     if d.startswith("cx:"):
         x = next((x for x in db["bookings"] if x["id"] == int(d[3:]) and x["user"] == uid), None)
         if x and x["status"] in ("pending", "ok"):
             x["status"] = "cancelled"
-            for o in owners(uid): send(o, f"❌ مشتری نوبت #{fa(x['id'])} را لغو کرد\n" + bk_text(x))
-        return edit(chat, mid, "نوبتت لغو شد.", BACK)
+            for o in owners(uid): send(o, f"❌ Customer cancelled booking #{x['id']}\n" + bk_text(x))
+        return edit(chat, mid, "Your booking has been cancelled.", BACK)
     if d == "book":
         dr.clear(); dr["step"] = "service"
-        return edit(chat, mid, "۱/۴ — چه خدمتی می‌خوای؟",
+        return edit(chat, mid, "Step 1/4 — Which service?",
                     [[b(f"{s['name']} — {toman(s['price'])}", "s:" + s["id"])] for s in SALON["services"]] + BACK)
     if d.startswith("s:"):
         dr.update(service=d[2:], step="staff")
         st = [s for s in SALON["staff"] if dr["service"] in s["services"]]
-        return edit(chat, mid, f"۲/۴ — {svc(dr['service'])['name']} با کدوم آرایشگر؟",
-                    [[b(s["name"], "p:" + s["id"])] for s in st] + [[b("فرقی نمی‌کنه", "p:any")]] + BACK)
+        return edit(chat, mid, f"Step 2/4 — {svc(dr['service'])['name']}: which stylist?",
+                    [[b(s["name"], "p:" + s["id"])] for s in st] + [[b("No preference", "p:any")]] + BACK)
     if d.startswith("p:"):
         dr.update(staff=d[2:], step="day")
-        return edit(chat, mid, "۳/۴ — چه روزی؟", [[b(day_label(x.isoformat()), "d:" + x.isoformat())] for x in days()] + BACK)
+        return edit(chat, mid, "Step 3/4 — Which day?", [[b(day_label(x.isoformat()), "d:" + x.isoformat())] for x in days()] + BACK)
     if d.startswith("d:"):
         dr.update(day=d[2:], step="time")
         pool = [dr["staff"]] if dr["staff"] != "any" else [s["id"] for s in SALON["staff"] if dr["service"] in s["services"]]
         times = sorted({t for p in pool for t in free_slots(db, p, dr["service"], dr["day"])})
         if not times:
-            return edit(chat, mid, "این روز وقت خالی نداره، یه روز دیگه انتخاب کن.",
+            return edit(chat, mid, "No free times that day — please pick another day.",
                         [[b(day_label(x.isoformat()), "d:" + x.isoformat())] for x in days()] + BACK)
         rows = [times[i:i + 4] for i in range(0, len(times), 4)]
-        return edit(chat, mid, f"۴/۴ — {day_label(dr['day'])}، چه ساعتی؟",
+        return edit(chat, mid, f"Step 4/4 — {day_label(dr['day'])}: what time?",
                     [[b(fa(t), "t:" + t) for t in r] for r in rows] + BACK)
     if d.startswith("t:"):
         t = d[2:]
         pool = [dr["staff"]] if dr.get("staff") != "any" else [s["id"] for s in SALON["staff"] if dr["service"] in s["services"]]
         who = next((p for p in pool if t in free_slots(db, p, dr["service"], dr["day"])), None)
         if not who:
-            return edit(chat, mid, "این ساعت همین الان پر شد 😕 یکی دیگه انتخاب کن.", [[b("انتخاب دوباره", "d:" + dr["day"])]])
+            return edit(chat, mid, "Sorry, that time was just taken 😕 Please pick another.", [[b("Choose again", "d:" + dr["day"])]])
         dr.update(time=t, staff=who, step="phone")
-        edit(chat, mid, "تقریباً تمومه ✨\n" + bk_text(dr))
-        return send(chat, "برای ثبت نهایی، شماره‌ت رو با دکمهٔ زیر بفرست (یا تایپ کن):",
-                    reply_kb={"keyboard": [[{"text": "📱 ارسال شماره", "request_contact": True}]],
+        edit(chat, mid, "Almost done ✨\n" + bk_text(dr))
+        return send(chat, "To confirm, share your phone number with the button below (or type it):",
+                    reply_kb={"keyboard": [[{"text": "📱 Share my number", "request_contact": True}]],
                               "resize_keyboard": True, "one_time_keyboard": True})
     if d.startswith("ok:") or d.startswith("no:"):
         x = next((x for x in db["bookings"] if x["id"] == int(d[3:])), None)
@@ -286,11 +272,11 @@ def on_callback(db, q):
         if uid != OWNER and not (DEMO and uid == x["user"]):
             return
         x["status"] = "ok" if d[:2] == "ok" else "rejected"
-        edit(chat, mid, ("✅ تأیید شد\n" if x["status"] == "ok" else "❌ رد شد\n") + bk_text(x) + f"\n👤 {html.escape(x['name'])} {fa(x['phone'])}")
+        edit(chat, mid, ("✅ Confirmed\n" if x["status"] == "ok" else "❌ Declined\n") + bk_text(x) + f"\n👤 {html.escape(x['name'])} {fa(x['phone'])}")
         if x["status"] == "ok":
-            send(x["user"], "🎉 نوبتت تأیید شد!\n" + bk_text(x) + f"\n📍 {SALON['address']}\nیه روز قبل یادآوری می‌کنم.")
+            send(x["user"], "🎉 Your appointment is confirmed!\n" + bk_text(x) + f"\n📍 {SALON['address']}\nWe'll remind you the day before.")
         else:
-            send(x["user"], "متأسفانه سالن این نوبت رو نتونست قبول کنه 🙏 لطفاً ساعت دیگه‌ای انتخاب کن.", [[b("📅 رزرو دوباره", "book")]])
+            send(x["user"], "Sorry, the salon can't take this slot 🙏 Please choose another time.", [[b("📅 Book again", "book")]])
 
 
 def owners(uid):
@@ -302,18 +288,18 @@ def owners(uid):
 def finish_booking(db, chat, user, phone):
     uid = str(chat); dr = db["draft"].pop(uid)
     if dr["time"] not in free_slots(db, dr["staff"], dr["service"], dr["day"]):
-        call("sendMessage", chat_id=chat, text="این ساعت پر شد 😕", reply_markup={"remove_keyboard": True})
-        return send(chat, "یه ساعت دیگه انتخاب کن:", [[b("📅 رزرو دوباره", "book")]])
+        call("sendMessage", chat_id=chat, text="Sorry, that time was just taken 😕", reply_markup={"remove_keyboard": True})
+        return send(chat, "Please choose another time:", [[b("📅 Book again", "book")]])
     x = {"id": db["next"], "user": uid, "name": user.get("first_name", "") + " " + user.get("last_name", ""),
          "phone": phone, "service": dr["service"], "staff": dr["staff"], "day": dr["day"], "time": dr["time"],
          "status": "pending", "reminded": False, "created": int(time.time())}
     db["next"] += 1; db["bookings"].append(x)
-    call("sendMessage", chat_id=chat, text=f"درخواستت ثبت شد ✅ (#{fa(x['id'])})\n" + bk_text(x) +
-         "\nبه‌محض تأیید سالن خبرت می‌کنم.", parse_mode="HTML", reply_markup={"remove_keyboard": True})
+    call("sendMessage", chat_id=chat, text=f"Request received ✅ (#{x['id']})\n" + bk_text(x) +
+         "\nWe'll message you as soon as the salon confirms.", parse_mode="HTML", reply_markup={"remove_keyboard": True})
     for o in owners(uid):
-        head = "🔔 <b>نوبت جدید</b>" + ("\n<i>(پیش‌نمایش: این پیام برای صاحب سالن می‌رود)</i>" if o != OWNER else "")
+        head = "🔔 <b>New booking</b>" + ("\n<i>(Demo preview: this is what the salon owner receives)</i>" if o != OWNER else "")
         send(o, f"{head}\n#{fa(x['id'])}\n" + bk_text(x) + f"\n👤 {html.escape(x['name'])} — {fa(phone)}",
-             [[b("✅ تأیید", f"ok:{x['id']}"), b("❌ رد", f"no:{x['id']}")]])
+             [[b("✅ Confirm", f"ok:{x['id']}"), b("❌ Decline", f"no:{x['id']}")]])
 
 
 def reminders(db):
@@ -321,19 +307,19 @@ def reminders(db):
     if now().hour < 10: return
     for x in db["bookings"]:
         if x["day"] == t and x["status"] == "ok" and not x["reminded"]:
-            send(x["user"], "⏰ یادآوری: فردا نوبت داری\n" + bk_text(x) + f"\n📍 {SALON['address']}",
-                 [[b("❌ نمی‌تونم بیام (لغو)", f"cx:{x['id']}")]])
+            send(x["user"], "⏰ Reminder: your appointment is tomorrow\n" + bk_text(x) + f"\n📍 {SALON['address']}",
+                 [[b("❌ I can't make it (cancel)", f"cx:{x['id']}")]])
             x["reminded"] = True
 
 
 def main():
     db = load()
     stop = time.time() + int(os.getenv("RUN_MINUTES", "0")) * 60
-    call("setMyCommands", commands=[{"command": "start", "description": "منوی اصلی"}])
+    call("setMyCommands", commands=[{"command": "start", "description": "Main menu"}])
     call("setMyName", name=SALON["name"])
-    call("setMyShortDescription", short_description=f"نوبت‌دهی آنلاین {SALON['name']} — ۲۴ ساعته، بدون تماس تلفنی")
-    call("setMyDescription", description=(f"🌸 {SALON['name']}\n\n📅 رزرو نوبت در چند ثانیه\n💇 خدمات و قیمت‌ها\n"
-                                          "⏰ یادآوری یک روز قبل از نوبت\n\nبرای شروع دکمهٔ «شروع» را بزنید."))
+    call("setMyShortDescription", short_description=f"Book at {SALON['name']} online, 24/7 — no phone calls needed")
+    call("setMyDescription", description=(f"🌸 {SALON['name']}\n\n📅 Book an appointment in seconds\n💇 Services & prices\n"
+                                          "⏰ Reminder the day before\n\nTap START to begin."))
     last_rem = 0
     while not int(os.getenv("RUN_MINUTES", "0")) or time.time() < stop:
         ups = call("getUpdates", offset=db["offset"], timeout=50, allowed_updates=["message", "callback_query"]) or []

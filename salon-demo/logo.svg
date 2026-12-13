@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+   <stop offset="0" stop-color="#7a2e4f"/><stop offset="0.6" stop-color="#4a1630"/><stop offset="1" stop-color="#2a0b1c"/>
+  </radialGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#f7e3b5"/><stop offset="0.45" stop-color="#d9a95b"/><stop offset="0.75" stop-color="#f3d18f"/><stop offset="1" stop-color="#b9853c"/>
+  </linearGradient>
+  <linearGradient id="petal" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#ffb3c7"/><stop offset="1" stop-color="#e0577f"/>
+  </linearGradient>
+ </defs>
+ <rect width="1024" height="1024" fill="url(#bg)"/>
+ <circle cx="512" cy="512" r="440" fill="none" stroke="url(#gold)" stroke-width="5" opacity="0.9"/>
+ <circle cx="512" cy="512" r="420" fill="none" stroke="url(#gold)" stroke-width="1.5" opacity="0.6"/>
+ <!-- rose -->
+ <g transform="translate(512 360)" stroke="url(#gold)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- outer petals -->
+  <path d="M-120 10 C-150 -70 -80 -140 0 -130 C80 -140 150 -70 120 10 C100 80 40 110 0 112 C-40 110 -100 80 -120 10 Z" fill="url(#petal)" fill-opacity="0.95"/>
+  <path d="M-120 10 C-95 60 -50 85 0 88 C50 85 95 60 120 10" fill="none"/>
+  <!-- middle petals -->
+  <path d="M-78 -20 C-90 -80 -40 -110 0 -100 C40 -110 90 -80 78 -20 C66 30 30 50 0 52 C-30 50 -66 30 -78 -20 Z" fill="#c43c67" fill-opacity="0.55"/>
+  <!-- spiral heart -->
+  <path d="M0 -10 C22 -10 30 -30 18 -48 C4 -66 -30 -62 -38 -36 C-46 -8 -24 22 8 22 C44 22 58 -14 48 -44" fill="none"/>
+  <!-- stem & leaves -->
+  <path d="M0 112 C4 160 -6 200 0 235" fill="none"/>
+  <path d="M0 190 C40 160 85 165 105 185 C80 210 35 212 0 190 Z" fill="#2f6b4f" fill-opacity="0.85"/>
+  <path d="M0 225 C-40 196 -85 200 -102 222 C-78 246 -34 246 0 225 Z" fill="#2f6b4f" fill-opacity="0.85"/>
+ </g>
+ <text x="512" y="745" text-anchor="middle" font-family="Great Vibes" font-size="150" fill="url(#gold)">Rose</text>
+ <text x="512" y="812" text-anchor="middle" font-family="Cormorant Garamond" font-weight="600" font-size="40" letter-spacing="14" fill="#f3dcae">BEAUTY SALON</text>
+</svg>
