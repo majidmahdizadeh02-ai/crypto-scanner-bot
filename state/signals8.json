@@ -38,7 +38,8 @@
    "msg_id": 11,
    "status": "OPEN",
    "events_sent": [
-    "FILLED@1797163200"
+    "FILLED@1797163200",
+    "TP1@1797282000"
    ]
   },
   {
