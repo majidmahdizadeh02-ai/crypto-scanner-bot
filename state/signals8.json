@@ -77,7 +77,10 @@
    "rsi4": 34.547740323437594,
    "vol_x": 1.9881875539320473,
    "msg_id": 14,
-   "status": "PENDING"
+   "status": "OPEN",
+   "events_sent": [
+    "FILLED@1797264000"
+   ]
   }
  ],
  "last_4h": 1797264000,
