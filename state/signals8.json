@@ -40,16 +40,55 @@
    "events_sent": [
     "FILLED@1797163200"
    ]
+  },
+  {
+   "id": 2,
+   "sym": "NEARUSDT",
+   "side": "SHORT",
+   "g": -1,
+   "setup": "breakout",
+   "t": 1797264000,
+   "score": 73,
+   "entry": 2.451,
+   "zone": [
+    2.451,
+    2.4684845761906593
+   ],
+   "sl": 2.5729938304762636,
+   "tp1": 2.2680092542856047,
+   "tp2": 2.1661599999999996,
+   "risk": 0.12199383047626355,
+   "rr1": 1.5,
+   "rr2": 2.3348721725351678,
+   "regime_full": true,
+   "f": {
+    "ema_stack": true,
+    "macd": false,
+    "rsi4": false,
+    "st": true,
+    "ichi": true,
+    "vol": true,
+    "fib_gz": false,
+    "rsi1h_reb": false,
+    "adx25": true,
+    "utbot": true
+   },
+   "adx": 26.812753114311118,
+   "rsi4": 34.547740323437594,
+   "vol_x": 1.9881875539320473,
+   "msg_id": 14,
+   "status": "PENDING"
   }
  ],
- "last_4h": 1797249600,
+ "last_4h": 1797264000,
  "status_day": "2026-12-12",
  "update_offset": 949524173,
- "next_id": 2,
+ "next_id": 3,
  "channel_id": -1005915851064,
  "news_sent": [
   "https://www.coindesk.com/business/2026/12/12/bitcoin-staking-pioneer-babylon-sees-deposits-plunge-92-in-17-days-as-kraken-exits",
-  "https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits"
+  "https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits",
+  "https://www.coindesk.com/policy/2026/12/14/cayman-islands-court-strips-bitmart-board-of-power-and-hands-control-to-provisional-liquidators"
  ],
- "last_news": 1797250200.9154131
+ "last_news": 1797264601.0223277
 }
