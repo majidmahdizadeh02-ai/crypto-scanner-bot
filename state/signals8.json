@@ -80,7 +80,8 @@
    "msg_id": 14,
    "status": "OPEN",
    "events_sent": [
-    "FILLED@1797264000"
+    "FILLED@1797264000",
+    "TP1@1797285600"
    ]
   }
  ],
