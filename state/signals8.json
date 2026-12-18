@@ -130,12 +130,50 @@
    "events_sent": [
     "FILLED@1797523200"
    ]
+  },
+  {
+   "id": 4,
+   "sym": "DOGEUSDT",
+   "side": "SHORT",
+   "g": -1,
+   "setup": "sweep",
+   "t": 1797552000,
+   "score": 86,
+   "entry": 0.04567,
+   "zone": [
+    0.04567,
+    0.04596547323124682
+   ],
+   "sl": 0.04760818929249872,
+   "tp1": 0.04302,
+   "tp2": 0.0408245267687532,
+   "risk": 0.0019381892924987196,
+   "rr1": 1.3672555153700243,
+   "rr2": 2.5000000000000018,
+   "regime_full": true,
+   "f": {
+    "ema_stack": true,
+    "macd": false,
+    "rsi4": true,
+    "st": false,
+    "ichi": true,
+    "vol": false,
+    "fib_gz": true,
+    "rsi1h_reb": true,
+    "adx25": true,
+    "utbot": true
+   },
+   "adx": 28.180809245667877,
+   "rsi4": 49.09468057865776,
+   "vol_x": 1.3080832293190972,
+   "msg_id": 30,
+   "status": "PENDING"
   }
  ],
- "last_4h": 1797537600,
+ "last_4h": 1797552000,
  "status_day": "2026-12-16",
  "update_offset": 949524173,
- "next_id": 4,
+ "next_id": 5,
  "channel_id": -1005915851064,
  "news_sent": [
   "https://www.coindesk.com/business/2026/12/12/bitcoin-staking-pioneer-babylon-sees-deposits-plunge-92-in-17-days-as-kraken-exits",
@@ -147,7 +185,8 @@
   "https://www.coindesk.com/tokenization/2026/12/15/wisdomtree-gets-sec-relief-that-could-open-usd16-trillion-etf-market-for-tokenization",
   "https://www.coindesk.com/policy/2026/12/15/u-s-senator-warren-previews-next-year-grilling-trump-banking-chief-over-world-liberty",
   "https://www.coindesk.com/markets/2026/12/16/strategy-cut-its-bitcoin-floor-price-to-usd16-152-through-strc-buybacks",
-  "https://www.coindesk.com/tech/2026/12/17/coinbase-s-base-enlists-aave-uniswap-and-31-others-to-prepare-for-quantum-threats"
+  "https://www.coindesk.com/tech/2026/12/17/coinbase-s-base-enlists-aave-uniswap-and-31-others-to-prepare-for-quantum-threats",
+  "https://www.coindesk.com/business/2026/12/17/ubs-joins-stablecoin-reserve-race-with-new-fund-plans-tokenized-shares-for-2027"
  ],
- "last_news": 1797538201.118906
+ "last_news": 1797552601.3003082
 }
