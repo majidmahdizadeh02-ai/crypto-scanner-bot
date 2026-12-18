@@ -171,12 +171,50 @@
    "events_sent": [
     "FILLED@1797552000"
    ]
+  },
+  {
+   "id": 5,
+   "sym": "XRPUSDT",
+   "side": "SHORT",
+   "g": -1,
+   "setup": "sweep",
+   "t": 1797580800,
+   "score": 76,
+   "entry": 0.7604,
+   "zone": [
+    0.7604,
+    0.7644955768037612
+   ],
+   "sl": 0.7800587686580539,
+   "tp1": 0.732,
+   "tp2": 0.7112530783548652,
+   "risk": 0.019658768658053938,
+   "rr1": 1.4446479580685678,
+   "rr2": 2.4999999999999973,
+   "regime_full": true,
+   "f": {
+    "ema_stack": true,
+    "macd": false,
+    "rsi4": true,
+    "st": false,
+    "ichi": false,
+    "vol": false,
+    "fib_gz": true,
+    "rsi1h_reb": true,
+    "adx25": false,
+    "utbot": true
+   },
+   "adx": 24.622195637668113,
+   "rsi4": 50.407562149241855,
+   "vol_x": 0.9071581294146249,
+   "msg_id": 33,
+   "status": "PENDING"
   }
  ],
- "last_4h": 1797566400,
+ "last_4h": 1797580800,
  "status_day": "2026-12-16",
  "update_offset": 949524173,
- "next_id": 5,
+ "next_id": 6,
  "channel_id": -1005915851064,
  "news_sent": [
   "https://www.coindesk.com/business/2026/12/12/bitcoin-staking-pioneer-babylon-sees-deposits-plunge-92-in-17-days-as-kraken-exits",
@@ -191,5 +229,5 @@
   "https://www.coindesk.com/tech/2026/12/17/coinbase-s-base-enlists-aave-uniswap-and-31-others-to-prepare-for-quantum-threats",
   "https://www.coindesk.com/business/2026/12/17/ubs-joins-stablecoin-reserve-race-with-new-fund-plans-tokenized-shares-for-2027"
  ],
- "last_news": 1797566717.1833797
+ "last_news": 1797581401.015855
 }
